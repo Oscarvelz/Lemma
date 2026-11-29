@@ -4,8 +4,8 @@
         android:shortcutId="new_phrase"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="New phrase"
-        android:shortcutLongLabel="Create a new phrase">
+        android:shortcutShortLabel="@string/shortcut_new_short"
+        android:shortcutLongLabel="@string/shortcut_new_long">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.oscarvelz.lemma"
@@ -16,8 +16,8 @@
         android:shortcutId="survival"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="Survival"
-        android:shortcutLongLabel="Check that Lemma stays alive">
+        android:shortcutShortLabel="@string/shortcut_survival_short"
+        android:shortcutLongLabel="@string/shortcut_survival_long">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.oscarvelz.lemma"

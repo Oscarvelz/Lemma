@@ -3,4 +3,8 @@
     <string name="app_name">Lemma</string>
     <string name="accessibility_desc">Lemma observa lo que escribes y expande tus atajos a sus frases completas. Solo actúa sobre los atajos que guardaste.</string>
     <string name="tile_label">Asistente de Lemma</string>
+    <string name="shortcut_new_short">Frase nueva</string>
+    <string name="shortcut_new_long">Crear una frase nueva</string>
+    <string name="shortcut_survival_short">Supervivencia</string>
+    <string name="shortcut_survival_long">Comprobar que Lemma sigue vivo</string>
 </resources>

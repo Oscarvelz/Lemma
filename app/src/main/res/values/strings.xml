@@ -3,4 +3,8 @@
     <string name="app_name">Lemma</string>
     <string name="accessibility_desc">Lemma watches what you type and expands your shortcuts into their full phrases. It only acts on the shortcuts you saved.</string>
     <string name="tile_label">Lemma assistant</string>
+    <string name="shortcut_new_short">New phrase</string>
+    <string name="shortcut_new_long">Create a new phrase</string>
+    <string name="shortcut_survival_short">Survival</string>
+    <string name="shortcut_survival_long">Check that Lemma stays alive</string>
 </resources>
