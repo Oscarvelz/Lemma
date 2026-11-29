@@ -1,0 +1,101 @@
+package com.oscarvelz.lemma
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+
+/**
+ * The companion. Its only job is to keep this process alive so the expansion
+ * engine is there when Oscar types, and to carry the door to the assistant.
+ */
+class CompanionService : Service() {
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        startForeground(NOTIF_ID, buildNotification())
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_SHOW_ASSISTANT -> sendAssistantBroadcast()
+            ACTION_OPEN_SURVIVAL -> {
+                val i = Intent(this, SurvivalActivity::class.java)
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(i)
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Persistence.scheduleRestart(this)
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        Persistence.scheduleRestart(this)
+        super.onDestroy()
+    }
+
+    private fun sendAssistantBroadcast() {
+        val i = Intent(ExpansionService.ACTION_SHOW_ASSISTANT)
+        i.setPackage(packageName)
+        sendBroadcast(i)
+    }
+
+    private fun buildNotification(): Notification {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel(CHANNEL, "Lemma companion", NotificationManager.IMPORTANCE_LOW)
+            ch.description = "Keeps the expansion engine alive"
+            nm.createNotificationChannel(ch)
+        }
+        val openApp = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val assistant = PendingIntent.getService(
+            this, 2, Intent(this, CompanionService::class.java).setAction(ACTION_SHOW_ASSISTANT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val survival = PendingIntent.getService(
+            this, 3, Intent(this, CompanionService::class.java).setAction(ACTION_OPEN_SURVIVAL),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_tile)
+            .setContentTitle("Lemma is on guard")
+            .setContentText("Your shortcuts are being watched for.")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .addAction(0, "Assistant", assistant)
+            .addAction(0, "Survival", survival)
+            .build()
+    }
+
+    companion object {
+        const val CHANNEL = "lemma_companion"
+        const val NOTIF_ID = 77
+        const val ACTION_SHOW_ASSISTANT = "com.oscarvelz.lemma.UI_SHOW_ASSISTANT"
+        const val ACTION_OPEN_SURVIVAL = "com.oscarvelz.lemma.UI_OPEN_SURVIVAL"
+
+        fun start(ctx: Context) {
+            ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java))
+        }
+
+        fun showAssistant(ctx: Context) {
+            val i = Intent(ctx, CompanionService::class.java).setAction(ACTION_SHOW_ASSISTANT)
+            ContextCompat.startForegroundService(ctx, i)
+        }
+    }
+}

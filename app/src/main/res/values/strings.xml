@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lemma</string>
+    <string name="accessibility_desc">Lemma watches what you type and expands your shortcuts into their full phrases. It only acts on the shortcuts you saved.</string>
+    <string name="tile_label">Lemma assistant</string>
+</resources>

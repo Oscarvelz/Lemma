@@ -1,0 +1,120 @@
+package com.oscarvelz.lemma
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.widget.LinearLayout
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Live truth about whether the engine can work, and one door per broken thing. */
+class SurvivalActivity : Activity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var box: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        box = Ui.root(this)
+        Ui.title(box, "Survival")
+        Ui.subtitle(box, "Why Lemma stops, and the repair for each cause. Checked live, now.")
+        CompanionService.start(this)
+        Persistence.armWatchdog(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
+
+    private fun fmt(ts: Long): String =
+        if (ts == 0L) "never" else SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(ts))
+
+    private fun render() {
+        // Rebuild only the status cards (children after the subtitle).
+        while (box.childCount > 2) box.removeViewAt(2)
+
+        val a11yEnabled = Persistence.accessibilityEnabled(this)
+        val c1 = Ui.card(box)
+        Ui.text(c1, "Accessibility", 16f, Ui.GOLD, bold = true)
+        Ui.text(
+            c1,
+            if (a11yEnabled) "On. Lemma can watch your typing." else "Off. Without this, nothing can expand.",
+            14f, if (a11yEnabled) Ui.GREEN else Ui.RED
+        )
+        if (!a11yEnabled) Ui.button(c1, "Open accessibility settings") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        val c2 = Ui.card(box)
+        Ui.text(c2, "Engine connection", 16f, Ui.GOLD, bold = true)
+        Ui.text(
+            c2,
+            if (prefs.serviceAlive) "Connected since ${fmt(prefs.serviceConnectedAt)}."
+            else "Not connected. If accessibility is on, toggle it off and on once.",
+            14f, if (prefs.serviceAlive) Ui.GREEN else Ui.RED
+        )
+
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val unrestricted = pm.isIgnoringBatteryOptimizations(packageName)
+        val c3 = Ui.card(box)
+        Ui.text(c3, "Battery", 16f, Ui.GOLD, bold = true)
+        Ui.text(
+            c3,
+            if (unrestricted) "Unrestricted. The phone will not put Lemma to sleep."
+            else "Restricted. This is the usual reason expansion apps die after a while.",
+            14f, if (unrestricted) Ui.GREEN else Ui.RED
+        )
+        if (!unrestricted) Ui.button(c3, "Ask for unrestricted battery") {
+            val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            i.data = Uri.parse("package:$packageName")
+            startActivity(i)
+        }
+        Ui.ghostButton(c3, "Open battery settings for Lemma") {
+            val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            i.data = Uri.parse("package:$packageName")
+            startActivity(i)
+        }
+
+        val c4 = Ui.card(box)
+        Ui.text(c4, "Signs of life", 16f, Ui.GOLD, bold = true)
+        Ui.text(c4, "Last expansion: ${fmt(prefs.lastExpansionAt)}${if (prefs.lastExpansionApp.isNotEmpty()) " in ${appLabel(prefs.lastExpansionApp)}" else ""}", 14f)
+        Ui.text(c4, "Expansions in total: ${prefs.expansionsTotal}", 14f)
+        Ui.text(c4, "Last watchdog check: ${fmt(prefs.lastWatchdogAt)}", 14f)
+        val fails = prefs.failures()
+        if (fails.isNotEmpty()) {
+            Ui.text(c4, "Apps where expansion has failed:", 14f, Ui.RED, bold = true)
+            for ((pkg, n) in fails.take(6)) Ui.text(c4, "· ${appLabel(pkg)} — $n times", 13f, Ui.MUTED)
+            Ui.ghostButton(c4, "Clear the failure list") { prefs.clearFailures(); render() }
+        }
+
+        val c5 = Ui.card(box)
+        Ui.text(c5, "The honest limits", 16f, Ui.GOLD, bold = true)
+        Ui.text(
+            c5,
+            "No app can undo a Force Stop: if you force-stop Lemma, open it once to bring it back. " +
+                "If accessibility is switched off in Settings, only you can switch it on again; Lemma can only notice and point here. " +
+                "Some apps use non-standard text fields (Gmail, Google Docs, Word, OneNote, Outlook, Evernote, Samsung Notes, Firefox, Termux): " +
+                "there, expansion can fail, and the assistant is the way in — open it from the notification or the Quick Settings tile and tap the phrase.",
+            13f, Ui.MUTED
+        )
+        if (Build.VERSION.SDK_INT >= 31) {
+            Ui.text(c5, "Android version: ${Build.VERSION.RELEASE}", 12f, Ui.MUTED)
+        }
+    }
+
+    private fun appLabel(pkg: String): String {
+        return try {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        } catch (_: Exception) {
+            pkg
+        }
+    }
+}

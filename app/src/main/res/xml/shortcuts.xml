@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_phrase"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="New phrase"
+        android:shortcutLongLabel="Create a new phrase">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.oscarvelz.lemma"
+            android:targetClass="com.oscarvelz.lemma.PhraseEditActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="survival"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="Survival"
+        android:shortcutLongLabel="Check that Lemma stays alive">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.oscarvelz.lemma"
+            android:targetClass="com.oscarvelz.lemma.SurvivalActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

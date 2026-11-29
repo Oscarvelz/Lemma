@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lemma</string>
+    <string name="accessibility_desc">Lemma observa lo que escribes y expande tus atajos a sus frases completas. Solo actúa sobre los atajos que guardaste.</string>
+    <string name="tile_label">Asistente de Lemma</string>
+</resources>
