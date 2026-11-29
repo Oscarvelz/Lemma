@@ -377,6 +377,14 @@ class ExpansionService : AccessibilityService() {
         return lay
     }
 
+    /** A hairline between panel rows: order, nothing floating loose. */
+    private fun sep(parent: LinearLayout) {
+        val v = View(this)
+        v.setBackgroundColor(Color.argb(38, 242, 237, 228))
+        v.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2)
+        parent.addView(v)
+    }
+
     private fun row(text: String, size: Float = 16f, bold: Boolean = false): TextView {
         val tv = TextView(this)
         tv.text = text
@@ -414,7 +422,9 @@ class ExpansionService : AccessibilityService() {
     private fun showPreview(p: Phrase) {
         hidePreview()
         val lay = card()
-        val label = if (p.kind == 1) "${p.shortcut}  ·  list…" else "${p.shortcut}  →  ${p.phrase.replace('\n', ' ').take(60)}"
+        val flat = p.phrase.replace('\n', ' ')
+        val shown = if (flat.length > 60) flat.take(60) + "…" else flat
+        val label = if (p.kind == 1) "${p.shortcut}  ·  list…" else "${p.shortcut}  →  $shown"
         val tv = row(label, 15f, bold = true)
         tv.setTextColor(Color.rgb(216, 164, 65))
         tv.setOnClickListener {
@@ -457,6 +467,7 @@ class ExpansionService : AccessibilityService() {
         val scroll = ScrollView(this)
         val inner = LinearLayout(this); inner.orientation = LinearLayout.VERTICAL
         items.forEachIndexed { i, item ->
+            if (i > 0) sep(inner)
             val tv = row(item, 16f)
             tv.setOnClickListener { hidePanel(); onPick(i) }
             inner.addView(tv)
@@ -556,6 +567,12 @@ class ExpansionService : AccessibilityService() {
         search.setTextColor(Color.rgb(242, 237, 228))
         search.setHintTextColor(Color.rgb(150, 143, 130))
         search.textSize = 15f
+        val searchBg = GradientDrawable()
+        searchBg.setColor(Color.rgb(19, 18, 24))
+        searchBg.cornerRadius = 24f
+        searchBg.setStroke(2, Color.rgb(54, 51, 62))
+        search.background = searchBg
+        search.setPadding(24, 16, 24, 16)
         lay.addView(search)
         val scroll = ScrollView(this)
         val inner = LinearLayout(this); inner.orientation = LinearLayout.VERTICAL
@@ -564,6 +581,12 @@ class ExpansionService : AccessibilityService() {
         lay.addView(scroll)
         fun fill(list: List<Phrase>, query: String = "") {
             inner.removeAllViews()
+            var firstRow = true
+            fun addRow(tv: TextView) {
+                if (!firstRow) sep(inner)
+                firstRow = false
+                inner.addView(tv)
+            }
             if (query.isEmpty()) {
                 val clip = Variables.clipboardText(this)
                 if (clip.isNotBlank()) {
@@ -573,7 +596,7 @@ class ExpansionService : AccessibilityService() {
                         hidePanel()
                         handler.postDelayed({ insertIntoField(clip) }, 40)
                     }
-                    inner.addView(tv)
+                    addRow(tv)
                 }
                 for (saved in prefs.clipHistory()) {
                     if (saved == clip) continue
@@ -582,7 +605,7 @@ class ExpansionService : AccessibilityService() {
                         hidePanel()
                         handler.postDelayed({ insertIntoField(saved) }, 40)
                     }
-                    inner.addView(tv)
+                    addRow(tv)
                 }
             }
             for (p in list) {
@@ -601,9 +624,9 @@ class ExpansionService : AccessibilityService() {
                         handler.postDelayed({ insertIntoField(p.phrase, p.id) }, 40)
                     }
                 }
-                inner.addView(tv)
+                addRow(tv)
             }
-            if (list.isEmpty()) inner.addView(row("No phrases yet. Create them in the Lemma app.", 14f))
+            if (list.isEmpty()) addRow(row("No phrases yet. Create them in the Lemma app.", 14f))
         }
         fill(db.allPhrases())
         search.addTextChangedListener(object : android.text.TextWatcher {

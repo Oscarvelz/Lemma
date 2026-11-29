@@ -35,21 +35,24 @@ class PhraseEditActivity : Activity() {
     }
 
     private fun field(parent: LinearLayout, hint: String, multi: Boolean = false): EditText {
-        val e = EditText(this)
-        e.hint = hint
-        e.setTextColor(Ui.TEXT)
-        e.setHintTextColor(Ui.MUTED)
-        if (multi) { e.minLines = 3; e.setSingleLine(false) } else e.setSingleLine(true)
-        parent.addView(e)
-        return e
+        return Ui.field(parent, hint, multi)
     }
 
+    /** One labelled choice in its own row-card: label left, choice right. */
     private fun labeledSpinner(parent: LinearLayout, label: String, options: List<String>): Spinner {
-        Ui.text(parent, label, 13f, Ui.MUTED)
+        val rowLay = Ui.rowCard(parent)
+        rowLay.orientation = LinearLayout.HORIZONTAL
+        rowLay.gravity = android.view.Gravity.CENTER_VERTICAL
+        val tv = android.widget.TextView(this)
+        tv.text = label
+        tv.textSize = 14f
+        tv.setTextColor(Ui.TEXT)
+        tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        rowLay.addView(tv)
         val sp = Spinner(this)
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, options)
-        sp.setBackgroundColor(Ui.CARD)
-        parent.addView(sp)
+        sp.setBackgroundColor(Ui.SUNKEN)
+        rowLay.addView(sp)
         return sp
     }
 
@@ -59,6 +62,7 @@ class PhraseEditActivity : Activity() {
         Ui.subtitle(root, "The shortcut is the small word. The phrase is what Lemma writes.")
 
         val main = Ui.card(root)
+        Ui.sectionLabel(main, "The phrase")
         shortcutField = field(main, "Shortcut, e.g. ty")
         kindSpinner = labeledSpinner(main, "Kind", listOf("Phrase", "List of phrases"))
         phraseField = field(main, "Phrase — the full text", multi = true)
@@ -68,17 +72,50 @@ class PhraseEditActivity : Activity() {
         pinnedSwitch = Ui.switchRow(main, "Pin to the top of every list", false) { pinned = it }
 
         val vars = Ui.card(root)
-        Ui.text(vars, "Insert a variable into the phrase", 14f, Ui.GOLD, bold = true)
-        for ((token, desc) in Variables.TOKENS) {
-            val b = Ui.ghostButton(vars, "$token — $desc") {
-                val pos = phraseField.selectionStart.coerceAtLeast(0)
-                phraseField.text.insert(pos, token)
+        Ui.sectionLabel(vars, "Variables — tap to insert into the phrase")
+        // Two chips per row: compact, each chip its own small card with the
+        // token in gold and what it does beneath it.
+        for (pair in Variables.TOKENS.chunked(2)) {
+            val rowLay = LinearLayout(this)
+            rowLay.orientation = LinearLayout.HORIZONTAL
+            for ((token, desc) in pair) {
+                val chip = LinearLayout(this)
+                chip.orientation = LinearLayout.VERTICAL
+                val bg = android.graphics.drawable.GradientDrawable()
+                bg.setColor(Ui.GOLD_TINT)
+                bg.cornerRadius = Ui.dp(this, 12).toFloat()
+                chip.background = bg
+                chip.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8))
+                val t1 = android.widget.TextView(this)
+                t1.text = token
+                t1.textSize = 13f
+                t1.setTextColor(Ui.GOLD)
+                t1.setTypeface(t1.typeface, android.graphics.Typeface.BOLD)
+                chip.addView(t1)
+                val t2 = android.widget.TextView(this)
+                t2.text = desc
+                t2.textSize = 11f
+                t2.setTextColor(Ui.MUTED)
+                chip.addView(t2)
+                chip.setOnClickListener {
+                    val pos = phraseField.selectionStart.coerceAtLeast(0)
+                    phraseField.text.insert(pos, token)
+                }
+                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                lp.rightMargin = Ui.dp(this, 8)
+                lp.bottomMargin = Ui.dp(this, 8)
+                rowLay.addView(chip, lp)
             }
-            b.textSize = 13f
+            if (pair.size == 1) {
+                val filler = android.view.View(this)
+                filler.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                rowLay.addView(filler)
+            }
+            vars.addView(rowLay)
         }
 
         val over = Ui.card(root)
-        Ui.text(over, "This phrase only (follow = use the global setting)", 14f, Ui.GOLD, bold = true)
+        Ui.sectionLabel(over, "This phrase only — follow means the global setting")
         val opts = listOf("Follow global", "Off", "On")
         overrideSpinners["smart"] = labeledSpinner(over, "Smart case", opts)
         overrideSpinners["space"] = labeledSpinner(over, "Append space", opts)
@@ -89,7 +126,7 @@ class PhraseEditActivity : Activity() {
 
         Ui.button(root, "Save") { save() }
         if (editingId != 0L) {
-            Ui.ghostButton(root, "Delete this phrase") { db.delete(editingId); finish() }
+            Ui.dangerButton(root, "Delete this phrase") { db.delete(editingId); finish() }
         }
     }
 

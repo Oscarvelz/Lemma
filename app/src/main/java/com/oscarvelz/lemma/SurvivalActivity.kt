@@ -42,7 +42,7 @@ class SurvivalActivity : Activity() {
 
         val a11yEnabled = Persistence.accessibilityEnabled(this)
         val c1 = Ui.card(box)
-        Ui.text(c1, "Accessibility", 16f, Ui.GOLD, bold = true)
+        Ui.statusTitle(c1, "Accessibility", a11yEnabled)
         Ui.text(
             c1,
             if (a11yEnabled) "On. Lemma can watch your typing." else "Off. Without this, nothing can expand.",
@@ -53,7 +53,7 @@ class SurvivalActivity : Activity() {
         }
 
         val c2 = Ui.card(box)
-        Ui.text(c2, "Engine connection", 16f, Ui.GOLD, bold = true)
+        Ui.statusTitle(c2, "Engine connection", prefs.serviceAlive)
         Ui.text(
             c2,
             if (prefs.serviceAlive) "Connected since ${fmt(prefs.serviceConnectedAt)}."
@@ -64,7 +64,7 @@ class SurvivalActivity : Activity() {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         val unrestricted = pm.isIgnoringBatteryOptimizations(packageName)
         val c3 = Ui.card(box)
-        Ui.text(c3, "Battery", 16f, Ui.GOLD, bold = true)
+        Ui.statusTitle(c3, "Battery", unrestricted)
         Ui.text(
             c3,
             if (unrestricted) "Unrestricted. The phone will not put Lemma to sleep."
@@ -83,10 +83,11 @@ class SurvivalActivity : Activity() {
         }
 
         val c4 = Ui.card(box)
-        Ui.text(c4, "Signs of life", 16f, Ui.GOLD, bold = true)
-        Ui.text(c4, "Last expansion: ${fmt(prefs.lastExpansionAt)}${if (prefs.lastExpansionApp.isNotEmpty()) " in ${appLabel(prefs.lastExpansionApp)}" else ""}", 14f)
-        Ui.text(c4, "Expansions in total: ${prefs.expansionsTotal}", 14f)
-        Ui.text(c4, "Last watchdog check: ${fmt(prefs.lastWatchdogAt)}", 14f)
+        Ui.sectionLabel(c4, "Signs of life")
+        Ui.valueRow(c4, "Last expansion", fmt(prefs.lastExpansionAt))
+        if (prefs.lastExpansionApp.isNotEmpty()) Ui.valueRow(c4, "Last expansion app", appLabel(prefs.lastExpansionApp))
+        Ui.valueRow(c4, "Expansions in total", prefs.expansionsTotal.toString())
+        Ui.valueRow(c4, "Last watchdog check", fmt(prefs.lastWatchdogAt))
         val fails = prefs.failures()
         if (fails.isNotEmpty()) {
             Ui.text(c4, "Apps where expansion has failed:", 14f, Ui.RED, bold = true)
@@ -103,7 +104,7 @@ class SurvivalActivity : Activity() {
         }
 
         val c5 = Ui.card(box)
-        Ui.text(c5, "The honest limits", 16f, Ui.GOLD, bold = true)
+        Ui.sectionLabel(c5, "The honest limits")
         Ui.text(
             c5,
             "No app can undo a Force Stop: if you force-stop Lemma, open it once to bring it back. " +

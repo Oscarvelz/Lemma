@@ -38,22 +38,50 @@ class MainActivity : Activity() {
 
     private fun buildUi() {
         val root = Ui.root(this)
-        Ui.title(root, "Lemma")
-        Ui.subtitle(root, "Type a shortcut anywhere. Lemma writes the whole phrase.")
+
+        // Header: the icon, the name and the promise, composed as one piece.
+        val header = Ui.card(root)
+        val headRow = LinearLayout(this)
+        headRow.orientation = LinearLayout.HORIZONTAL
+        headRow.gravity = android.view.Gravity.CENTER_VERTICAL
+        val icon = android.widget.ImageView(this)
+        try { icon.setImageResource(R.mipmap.ic_launcher_foreground) } catch (_: Exception) {}
+        val ilp = LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54))
+        ilp.rightMargin = Ui.dp(this, 14)
+        headRow.addView(icon, ilp)
+        val headText = LinearLayout(this)
+        headText.orientation = LinearLayout.VERTICAL
+        val name = android.widget.TextView(this)
+        name.text = "Lemma"
+        name.textSize = 24f
+        name.setTextColor(Ui.GOLD)
+        name.setTypeface(name.typeface, android.graphics.Typeface.BOLD)
+        headText.addView(name)
+        val tag = android.widget.TextView(this)
+        tag.text = "Type a shortcut anywhere. Lemma writes the whole phrase."
+        tag.textSize = 13f
+        tag.setTextColor(Ui.MUTED)
+        headText.addView(tag)
+        headRow.addView(headText)
+        header.addView(headRow)
 
         val status = Ui.card(root)
         val alive = prefs.serviceAlive && Persistence.accessibilityEnabled(this)
+        Ui.statusTitle(status, if (alive) "The engine is on" else "The engine is off", alive)
         Ui.text(
             status,
-            if (alive) "The engine is on." else "The engine is off. Open Survival and repair it.",
-            15f, if (alive) Ui.GREEN else Ui.RED, bold = true
+            if (alive) "Your shortcuts are being watched for." else "Open Survival and repair what is broken.",
+            14f, Ui.MUTED
         )
         val pinnedCount = db.allPhrases().count { it.pinned == 1 }
-        Ui.text(status, "${db.count()} phrases saved · $pinnedCount pinned · ${prefs.expansionsTotal} expansions so far", 13f, Ui.MUTED)
+        Ui.valueRow(status, "Phrases saved", db.count().toString())
+        Ui.valueRow(status, "Pinned", pinnedCount.toString())
+        Ui.valueRow(status, "Expansions so far", prefs.expansionsTotal.toString())
         Ui.button(status, "Survival") { startActivity(Intent(this, SurvivalActivity::class.java)) }
         Ui.ghostButton(status, "Open the assistant (needs the engine on)") { CompanionService.showAssistant(this) }
 
         val actions = Ui.card(root)
+        Ui.sectionLabel(actions, "Library")
         Ui.button(actions, "New phrase") { startActivity(Intent(this, PhraseEditActivity::class.java)) }
         Ui.ghostButton(actions, "New phrase from the clipboard") {
             val clip = Variables.clipboardText(this)
@@ -79,12 +107,9 @@ class MainActivity : Activity() {
         Ui.ghostButton(actions, "Export CSV") { pickExport(csv = true) }
         Ui.ghostButton(actions, "Export full backup") { pickExport(csv = false) }
 
-        val search = EditText(this)
-        search.hint = "Search shortcuts, phrases, notes…"
-        search.setTextColor(Ui.TEXT)
-        search.setHintTextColor(Ui.MUTED)
-        search.setSingleLine(true)
-        root.addView(search)
+        val searchCard = Ui.card(root)
+        Ui.sectionLabel(searchCard, "Your phrases")
+        val search = Ui.field(searchCard, "Search shortcuts, phrases, notes…")
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) { query = s?.toString()?.trim() ?: ""; refreshList() }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -101,7 +126,8 @@ class MainActivity : Activity() {
         listBox.removeAllViews()
         val items = if (query.isEmpty()) db.allPhrases() else db.search(query)
         if (items.isEmpty()) {
-            Ui.text(listBox, "No phrases found.", 14f, Ui.MUTED)
+            val c = Ui.card(listBox)
+            Ui.text(c, "No phrases found.", 14f, Ui.MUTED)
             return
         }
         for (p in items) {
@@ -110,7 +136,7 @@ class MainActivity : Activity() {
             val head = if (p.kind == 1) "$pin${p.shortcut}  ·  list of ${db.listItems(p.id).size}" else pin + p.shortcut
             Ui.text(c, head, 16f, Ui.GOLD, bold = true)
             if (p.kind == 0) Ui.text(c, p.phrase, 14f, Ui.TEXT)
-            if (p.useCount > 0) Ui.text(c, "Used ${p.useCount} times", 12f, Ui.MUTED)
+            if (p.useCount > 0) Ui.valueRow(c, "Used", "${p.useCount} times")
             if (p.note.isNotEmpty()) Ui.text(c, p.note, 13f, Ui.MUTED)
             c.setOnClickListener {
                 val i = Intent(this, PhraseEditActivity::class.java)

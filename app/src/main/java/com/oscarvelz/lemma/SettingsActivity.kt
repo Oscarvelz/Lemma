@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Spinner
 
@@ -21,7 +22,7 @@ class SettingsActivity : Activity() {
         Ui.subtitle(root, "How expansion behaves everywhere. Each phrase can override these for itself.")
 
         val beh = Ui.card(root)
-        Ui.text(beh, "Expansion", 16f, Ui.GOLD, bold = true)
+        Ui.sectionLabel(beh, "Expansion")
         Ui.switchRow(beh, "Expand with space or punctuation", prefs.expandOnTrigger) { prefs.expandOnTrigger = it }
         Ui.switchRow(beh, "Append a space after the phrase", prefs.appendSpace) { prefs.appendSpace = it }
         Ui.switchRow(beh, "Smart case (ty / Ty / TY)", prefs.smartCase) { prefs.smartCase = it }
@@ -30,7 +31,7 @@ class SettingsActivity : Activity() {
         Ui.switchRow(beh, "Backspace right after undoes", prefs.undoOnBackspace) { prefs.undoOnBackspace = it }
 
         val prev = Ui.card(root)
-        Ui.text(prev, "Preview and suggestions", 16f, Ui.GOLD, bold = true)
+        Ui.sectionLabel(prev, "Preview and suggestions")
         Ui.switchRow(prev, "Show the phrase preview while typing", prefs.previewEnabled) { prefs.previewEnabled = it }
         val secondsLabel = Ui.text(prev, "Preview stays for ${prefs.previewSeconds} seconds", 14f)
         val seek = SeekBar(this)
@@ -46,11 +47,12 @@ class SettingsActivity : Activity() {
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
-        prev.addView(seek)
+        Ui.rowCard(prev).addView(seek)
+        seek.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         Ui.switchRow(prev, "Suggest near shortcuts", prefs.suggestionsEnabled) { prefs.suggestionsEnabled = it }
 
         val overlay = Ui.card(root)
-        Ui.text(overlay, "Overlay", 16f, Ui.GOLD, bold = true)
+        Ui.sectionLabel(overlay, "Overlay")
         val opacityLabel = Ui.text(overlay, "Opacity: ${prefs.overlayOpacity}%", 14f)
         val opacity = SeekBar(this)
         opacity.max = 50
@@ -64,7 +66,8 @@ class SettingsActivity : Activity() {
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
-        overlay.addView(opacity)
+        Ui.rowCard(overlay).addView(opacity)
+        opacity.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         Ui.text(overlay, "Position", 13f, Ui.MUTED)
         val positions = Spinner(this)
         positions.adapter = ArrayAdapter(
@@ -79,15 +82,16 @@ class SettingsActivity : Activity() {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
-        overlay.addView(positions)
+        Ui.rowCard(overlay).addView(positions)
+        positions.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
 
         val sec = Ui.card(root)
-        Ui.text(sec, "Safety", 16f, Ui.GOLD, bold = true)
+        Ui.sectionLabel(sec, "Safety")
         Ui.text(sec, "Off is the safe choice: shortcuts never expand where a password is being typed.", 13f, Ui.MUTED)
         Ui.switchRow(sec, "Work in password fields", prefs.workInPasswords) { prefs.workInPasswords = it }
 
         val apps = Ui.card(root)
-        Ui.text(apps, "Where Lemma works", 16f, Ui.GOLD, bold = true)
+        Ui.sectionLabel(apps, "Where Lemma works")
         Ui.text(
             apps,
             if (prefs.filterMode == 0) "Everywhere except the apps you exclude."
