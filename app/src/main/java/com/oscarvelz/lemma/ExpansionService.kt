@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -45,6 +46,7 @@ class ExpansionService : AccessibilityService() {
     private var curPkg: String = ""
     private var curText: String = ""
     private var curSel: Int = -1
+    private var lastBounds: Rect? = null
 
     // State for the pending preview match and for backspace-undo.
     private var pending: Phrase? = null
@@ -117,6 +119,12 @@ class ExpansionService : AccessibilityService() {
         }
         if (!prefs.appAllowed(pkg)) { hidePreview(); return }
         val node = focusedEditNode() ?: run { hidePreview(); return }
+        // Password fields are out of bounds unless the user opts in: there
+        // is nothing to gain by expanding text where a password is typed.
+        if (node.isPassword && !prefs.workInPasswords) { hidePreview(); pending = null; return }
+        val bounds = Rect()
+        try { node.getBoundsInScreen(bounds) } catch (_: Exception) {}
+        if (bounds.width() > 0) lastBounds = bounds
         val text = node.text?.toString() ?: ""
         val sel = node.textSelectionStart
         curPkg = pkg; curText = text; curSel = sel
@@ -226,11 +234,7 @@ class ExpansionService : AccessibilityService() {
             UndoState(pkg, before, newText, start + typed.length + if (trigger != null) 1 else 0, System.currentTimeMillis())
         else null
 
-        if (setText(node, newText, newSel)) {
-            noteSuccess(pkg, p.id); return
-        }
-        // Road 2: select the shortcut and paste, then restore the clipboard.
-        if (pasteReplace(node, start, end, insertion, newSel)) {
+        if (tryReplace(node, pkg, newText, newSel, start, end, insertion)) {
             noteSuccess(pkg, p.id); return
         }
         prefs.noteFailure(pkg)
@@ -276,6 +280,25 @@ class ExpansionService : AccessibilityService() {
             if (after.contains(insertion.trim())) { setSelection(node, newSel); return true }
         }
         return pasted
+    }
+
+    /**
+     * Both replacement roads, ordered by what this app taught us before:
+     * where set-text failed and paste worked, paste goes first from then on,
+     * and the lesson is kept per app.
+     */
+    private fun tryReplace(
+        node: AccessibilityNodeInfo, pkg: String, newText: String, newSel: Int,
+        selStart: Int, selEnd: Int, insertion: String
+    ): Boolean {
+        if (prefs.road(pkg) == 2) {
+            if (pasteReplace(node, selStart, selEnd, insertion, newSel)) return true
+            if (setText(node, newText, newSel)) { prefs.setRoad(pkg, 1); return true }
+            return false
+        }
+        if (setText(node, newText, newSel)) { prefs.setRoad(pkg, 1); return true }
+        if (pasteReplace(node, selStart, selEnd, insertion, newSel)) { prefs.setRoad(pkg, 2); return true }
+        return false
     }
 
     private fun tryUndo(node: AccessibilityNodeInfo, text: String): Boolean {
@@ -334,7 +357,7 @@ class ExpansionService : AccessibilityService() {
         val (body, cursorInBody) = Variables.apply(text, this)
         val newText = cur.substring(0, sel) + body + cur.substring(selEnd)
         val newSel = sel + if (cursorInBody >= 0) cursorInBody else body.length
-        val ok = setText(node, newText, newSel) || pasteReplace(node, sel, selEnd, body, newSel)
+        val ok = tryReplace(node, curPkg, newText, newSel, sel, selEnd, body)
         if (ok) noteSuccess(curPkg, phraseId)
         else if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg)
     }
@@ -364,12 +387,23 @@ class ExpansionService : AccessibilityService() {
         return tv
     }
 
-    private fun overlayParams(width: Int, focusable: Boolean): WindowManager.LayoutParams {
+    private fun overlayParams(width: Int, focusable: Boolean, anchorToField: Boolean = false): WindowManager.LayoutParams {
         val type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         val flags = if (focusable) 0 else
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         val lp = WindowManager.LayoutParams(width, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT)
-        when (if (::prefs.isInitialized) prefs.overlayPosition else 0) {
+        val position = if (::prefs.isInitialized) prefs.overlayPosition else 0
+        val b = lastBounds
+        if (anchorToField && position == 0 && b != null) {
+            // Next to the field being typed in: below it when there is room,
+            // above it when the keyboard is in the way.
+            val screenH = resources.displayMetrics.heightPixels
+            lp.gravity = Gravity.TOP or Gravity.START
+            lp.x = b.left.coerceAtLeast(0)
+            lp.y = if (b.bottom + 240 < screenH) b.bottom + 16 else (b.top - 220).coerceAtLeast(0)
+            return lp
+        }
+        when (position) {
             1 -> { lp.gravity = Gravity.CENTER; lp.y = 0 }
             2 -> { lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; lp.y = 140 }
             else -> { lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; lp.y = 260 }
@@ -392,7 +426,7 @@ class ExpansionService : AccessibilityService() {
             }
         }
         lay.addView(tv)
-        try { wm?.addView(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false)) } catch (_: Exception) { return }
+        try { wm?.addView(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true)) } catch (_: Exception) { return }
         previewView = lay
         schedulePreviewHide()
     }
@@ -404,7 +438,7 @@ class ExpansionService : AccessibilityService() {
         tv.setTextColor(Color.rgb(216, 164, 65))
         tv.setOnClickListener { showSuggestionList(matches) }
         lay.addView(tv)
-        try { wm?.addView(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false)) } catch (_: Exception) { return }
+        try { wm?.addView(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true)) } catch (_: Exception) { return }
         previewView = lay
         schedulePreviewHide()
     }
@@ -493,7 +527,7 @@ class ExpansionService : AccessibilityService() {
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
                 UndoState(pkg, before, newText, s + p.shortcut.length + if (trigger != null) 1 else 0, System.currentTimeMillis())
             else null
-            val ok = setText(n, newText, newSel) || pasteReplace(n, s, e, insertion, newSel)
+            val ok = tryReplace(n, pkg, newText, newSel, s, e, insertion)
             if (ok) noteSuccess(pkg, p.id) else prefs.noteFailure(pkg)
         }
     }
@@ -511,6 +545,10 @@ class ExpansionService : AccessibilityService() {
             if (e < s) e = s
             TargetSnapshot(curPkg, t, s, e, System.currentTimeMillis())
         } else null
+        // An honest clipboard moment: the assistant is open, so the current
+        // clipboard can be read; keep a copy for later.
+        val clipNow = Variables.clipboardText(this)
+        if (clipNow.isNotBlank()) prefs.addClip(clipNow)
         val lay = card()
         lay.addView(row("Lemma assistant", 16f, bold = true).apply { setTextColor(Color.rgb(216, 164, 65)) })
         val search = EditText(this)
@@ -534,6 +572,15 @@ class ExpansionService : AccessibilityService() {
                     tv.setOnClickListener {
                         hidePanel()
                         handler.postDelayed({ insertIntoField(clip) }, 40)
+                    }
+                    inner.addView(tv)
+                }
+                for (saved in prefs.clipHistory()) {
+                    if (saved == clip) continue
+                    val tv = row("Saved copy  →  ${saved.replace('\n', ' ').take(50)}", 15f)
+                    tv.setOnClickListener {
+                        hidePanel()
+                        handler.postDelayed({ insertIntoField(saved) }, 40)
                     }
                     inner.addView(tv)
                 }

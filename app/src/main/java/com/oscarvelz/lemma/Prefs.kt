@@ -20,10 +20,48 @@ class Prefs(ctx: Context) {
     var suggestionsEnabled: Boolean get() = sp.getBoolean("suggestions", true); set(v) = put("suggestions", v)
     var suggestionMax: Int get() = sp.getInt("suggestion_max", 6); set(v) = sp.edit().putInt("suggestion_max", v).apply()
 
-    // Overlay presentation: opacity as a percent, position 0 = above the
-    // keyboard, 1 = middle of the screen, 2 = near the top.
+    // Overlay presentation: opacity as a percent, position 0 = next to the
+    // text field, 1 = middle of the screen, 2 = near the top.
     var overlayOpacity: Int get() = sp.getInt("overlay_opacity", 94); set(v) = sp.edit().putInt("overlay_opacity", v).apply()
     var overlayPosition: Int get() = sp.getInt("overlay_position", 0); set(v) = sp.edit().putInt("overlay_position", v).apply()
+
+    // Safety: never expand inside a password field unless the user says so.
+    var workInPasswords: Boolean get() = sp.getBoolean("work_in_passwords", false); set(v) = put("work_in_passwords", v)
+
+    // Per-app replacement road, learned from real attempts:
+    // 0 = unknown, 1 = set-text works, 2 = paste works better here.
+    fun road(pkg: String): Int = sp.getInt("road_$pkg", 0)
+    fun setRoad(pkg: String, road: Int) = sp.edit().putInt("road_$pkg", road).apply()
+    fun pasteFirstApps(): List<String> {
+        val out = ArrayList<String>()
+        for ((k, v) in sp.all) if (k.startsWith("road_") && v is Int && v == 2) out.add(k.removePrefix("road_"))
+        return out.sorted()
+    }
+
+    // Clipboard copies, saved only at honest moments: when the user asks, or
+    // when the assistant is opened and the clipboard can actually be read.
+    // Android does not let an app watch the clipboard from the background,
+    // so Lemma keeps copies, not a promised complete history.
+    fun clipHistory(): List<String> {
+        val raw = sp.getString("clip_history", "") ?: return emptyList()
+        if (raw.isEmpty()) return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            val out = ArrayList<String>()
+            for (i in 0 until arr.length()) out.add(arr.getString(i))
+            out
+        } catch (_: Exception) { emptyList() }
+    }
+
+    fun addClip(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        val list = clipHistory().filter { it != t }.toMutableList()
+        list.add(0, t)
+        val arr = org.json.JSONArray()
+        list.take(15).forEach { arr.put(it) }
+        sp.edit().putString("clip_history", arr.toString()).apply()
+    }
 
     // App filter: mode 0 = blacklist (work everywhere except), 1 = whitelist (work only in).
     var filterMode: Int get() = sp.getInt("filter_mode", 0); set(v) = sp.edit().putInt("filter_mode", v).apply()

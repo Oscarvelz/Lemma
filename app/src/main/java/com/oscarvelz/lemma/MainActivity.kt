@@ -65,6 +65,15 @@ class MainActivity : Activity() {
                 startActivity(i)
             }
         }
+        Ui.ghostButton(actions, "Save the current clipboard as a copy") {
+            val clip = Variables.clipboardText(this)
+            if (clip.isBlank()) {
+                Toast.makeText(this, "The clipboard is empty. Copy some text first.", Toast.LENGTH_LONG).show()
+            } else {
+                prefs.addClip(clip)
+                Toast.makeText(this, "Copy saved. It will be in the assistant.", Toast.LENGTH_SHORT).show()
+            }
+        }
         Ui.ghostButton(actions, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         Ui.ghostButton(actions, "Import CSV or backup") { pickImport() }
         Ui.ghostButton(actions, "Export CSV") { pickExport(csv = true) }

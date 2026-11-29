@@ -14,6 +14,12 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   overlay opacity and position, a clipboard row in the assistant, backup
   format 2 (per-phrase settings survive), and a CSV reader that keeps
   quoted multi-line phrases whole.
+- 1.2: password fields are ignored unless the user opts in; the engine
+  learns per app which replacement road works and pastes first there;
+  the preview sits next to the field being typed in; the app filter
+  lists launchable apps, so the view-all-packages permission is gone;
+  clipboard copies are saved at honest moments (on request, or when the
+  assistant opens) instead of a promised background history.
 
 Package: `com.oscarvelz.lemma`. Built by GitHub Actions; the fixed signing
 key lives in `app/debug.p12` so every version updates the previous one.

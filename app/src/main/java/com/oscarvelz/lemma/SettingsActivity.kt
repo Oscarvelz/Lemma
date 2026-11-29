@@ -69,7 +69,7 @@ class SettingsActivity : Activity() {
         val positions = Spinner(this)
         positions.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item,
-            listOf("Above the keyboard", "Middle of the screen", "Near the top")
+            listOf("Next to the text field", "Middle of the screen", "Near the top")
         )
         positions.setBackgroundColor(Ui.CARD)
         positions.setSelection(prefs.overlayPosition.coerceIn(0, 2))
@@ -80,6 +80,11 @@ class SettingsActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
         overlay.addView(positions)
+
+        val sec = Ui.card(root)
+        Ui.text(sec, "Safety", 16f, Ui.GOLD, bold = true)
+        Ui.text(sec, "Off is the safe choice: shortcuts never expand where a password is being typed.", 13f, Ui.MUTED)
+        Ui.switchRow(sec, "Work in password fields", prefs.workInPasswords) { prefs.workInPasswords = it }
 
         val apps = Ui.card(root)
         Ui.text(apps, "Where Lemma works", 16f, Ui.GOLD, bold = true)

@@ -96,6 +96,11 @@ class SurvivalActivity : Activity() {
             }
             Ui.ghostButton(c4, "Clear the failure list") { prefs.clearFailures(); render() }
         }
+        val pasteFirst = prefs.pasteFirstApps()
+        if (pasteFirst.isNotEmpty()) {
+            Ui.text(c4, "Learned: in these apps Lemma pastes first, because typing the text in did not land:", 14f, Ui.GOLD, bold = true)
+            for (pkg in pasteFirst.take(6)) Ui.text(c4, "· ${appLabel(pkg)}", 13f, Ui.MUTED)
+        }
 
         val c5 = Ui.card(box)
         Ui.text(c5, "The honest limits", 16f, Ui.GOLD, bold = true)

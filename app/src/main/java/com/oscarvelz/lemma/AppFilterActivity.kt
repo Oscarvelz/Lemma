@@ -1,7 +1,7 @@
 package com.oscarvelz.lemma
 
 import android.app.Activity
-import android.content.pm.ApplicationInfo
+import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
 
@@ -31,14 +31,24 @@ class AppFilterActivity : Activity() {
 
         val listCard = Ui.card(root)
         val chosen = prefs.filterApps.toMutableSet()
-        val apps = packageManager.getInstalledApplications(0)
-            .filter { it.packageName != packageName }
-            .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 || it.packageName.contains("chrome") || it.packageName.contains("gmail") }
-            .sortedBy { packageManager.getApplicationLabel(it).toString().lowercase() }
-        for (app in apps) {
-            val label = packageManager.getApplicationLabel(app).toString()
-            Ui.switchRow(listCard, label, chosen.contains(app.packageName)) { on ->
-                if (on) chosen.add(app.packageName) else chosen.remove(app.packageName)
+        // Only apps that can be opened, asked the way Android intends: this
+        // is why 1.2 no longer needs the view-all-packages permission.
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val pkgs = try {
+            packageManager.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo.packageName }
+                .distinct()
+                .filter { it != packageName }
+        } catch (_: Exception) { emptyList() }
+        val apps = pkgs.mapNotNull { pkg ->
+            try {
+                val info = packageManager.getApplicationInfo(pkg, 0)
+                pkg to packageManager.getApplicationLabel(info).toString()
+            } catch (_: Exception) { null }
+        }.sortedBy { it.second.lowercase() }
+        for ((pkg, label) in apps) {
+            Ui.switchRow(listCard, label, chosen.contains(pkg)) { on ->
+                if (on) chosen.add(pkg) else chosen.remove(pkg)
                 prefs.filterApps = chosen
             }
         }
