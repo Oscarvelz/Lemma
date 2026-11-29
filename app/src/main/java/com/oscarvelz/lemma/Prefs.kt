@@ -20,6 +20,11 @@ class Prefs(ctx: Context) {
     var suggestionsEnabled: Boolean get() = sp.getBoolean("suggestions", true); set(v) = put("suggestions", v)
     var suggestionMax: Int get() = sp.getInt("suggestion_max", 6); set(v) = sp.edit().putInt("suggestion_max", v).apply()
 
+    // Overlay presentation: opacity as a percent, position 0 = above the
+    // keyboard, 1 = middle of the screen, 2 = near the top.
+    var overlayOpacity: Int get() = sp.getInt("overlay_opacity", 94); set(v) = sp.edit().putInt("overlay_opacity", v).apply()
+    var overlayPosition: Int get() = sp.getInt("overlay_position", 0); set(v) = sp.edit().putInt("overlay_position", v).apply()
+
     // App filter: mode 0 = blacklist (work everywhere except), 1 = whitelist (work only in).
     var filterMode: Int get() = sp.getInt("filter_mode", 0); set(v) = sp.edit().putInt("filter_mode", v).apply()
     var filterApps: Set<String>
@@ -39,6 +44,11 @@ class Prefs(ctx: Context) {
     var lastExpansionApp: String get() = sp.getString("last_expansion_app", "") ?: ""; set(v) = sp.edit().putString("last_expansion_app", v).apply()
     var lastWatchdogAt: Long get() = sp.getLong("last_watchdog", 0); set(v) = sp.edit().putLong("last_watchdog", v).apply()
     var expansionsTotal: Long get() = sp.getLong("expansions_total", 0); set(v) = sp.edit().putLong("expansions_total", v).apply()
+    var lastAccessibilityAlertAt: Long
+        get() = sp.getLong("last_a11y_alert", 0)
+        set(v) = sp.edit().putLong("last_a11y_alert", v).apply()
+
+    fun failureAt(pkg: String): Long = sp.getLong("fail_at_$pkg", 0)
 
     fun noteFailure(pkg: String) {
         val key = "fail_$pkg"

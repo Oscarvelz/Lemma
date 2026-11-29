@@ -48,12 +48,23 @@ class MainActivity : Activity() {
             if (alive) "The engine is on." else "The engine is off. Open Survival and repair it.",
             15f, if (alive) Ui.GREEN else Ui.RED, bold = true
         )
-        Ui.text(status, "${db.count()} phrases saved · ${prefs.expansionsTotal} expansions so far", 13f, Ui.MUTED)
+        val pinnedCount = db.allPhrases().count { it.pinned == 1 }
+        Ui.text(status, "${db.count()} phrases saved · $pinnedCount pinned · ${prefs.expansionsTotal} expansions so far", 13f, Ui.MUTED)
         Ui.button(status, "Survival") { startActivity(Intent(this, SurvivalActivity::class.java)) }
         Ui.ghostButton(status, "Open the assistant (needs the engine on)") { CompanionService.showAssistant(this) }
 
         val actions = Ui.card(root)
         Ui.button(actions, "New phrase") { startActivity(Intent(this, PhraseEditActivity::class.java)) }
+        Ui.ghostButton(actions, "New phrase from the clipboard") {
+            val clip = Variables.clipboardText(this)
+            if (clip.isBlank()) {
+                Toast.makeText(this, "The clipboard is empty. Copy some text first.", Toast.LENGTH_LONG).show()
+            } else {
+                val i = Intent(this, PhraseEditActivity::class.java)
+                i.putExtra("prefill_phrase", clip)
+                startActivity(i)
+            }
+        }
         Ui.ghostButton(actions, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         Ui.ghostButton(actions, "Import CSV or backup") { pickImport() }
         Ui.ghostButton(actions, "Export CSV") { pickExport(csv = true) }
@@ -86,9 +97,11 @@ class MainActivity : Activity() {
         }
         for (p in items) {
             val c = Ui.card(listBox)
-            val head = if (p.kind == 1) "${p.shortcut}  ·  list of ${db.listItems(p.id).size}" else p.shortcut
+            val pin = if (p.pinned == 1) "★  " else ""
+            val head = if (p.kind == 1) "$pin${p.shortcut}  ·  list of ${db.listItems(p.id).size}" else pin + p.shortcut
             Ui.text(c, head, 16f, Ui.GOLD, bold = true)
             if (p.kind == 0) Ui.text(c, p.phrase, 14f, Ui.TEXT)
+            if (p.useCount > 0) Ui.text(c, "Used ${p.useCount} times", 12f, Ui.MUTED)
             if (p.note.isNotEmpty()) Ui.text(c, p.note, 13f, Ui.MUTED)
             c.setOnClickListener {
                 val i = Intent(this, PhraseEditActivity::class.java)
@@ -163,6 +176,15 @@ class MainActivity : Activity() {
                     p.phrase = o.optString("phrase", "")
                     p.note = o.optString("note", "")
                     p.kind = o.optInt("kind", 0)
+                    // Backup format 2 carries the per-phrase settings and the
+                    // pin; format 1 files simply do not have these keys.
+                    if (o.has("oSmartCase")) p.oSmartCase = o.optInt("oSmartCase", -1)
+                    if (o.has("oAppendSpace")) p.oAppendSpace = o.optInt("oAppendSpace", -1)
+                    if (o.has("oTrigger")) p.oTrigger = o.optInt("oTrigger", -1)
+                    if (o.has("oInstant")) p.oInstant = o.optInt("oInstant", -1)
+                    if (o.has("oWithinWords")) p.oWithinWords = o.optInt("oWithinWords", -1)
+                    if (o.has("oUndo")) p.oUndo = o.optInt("oUndo", -1)
+                    if (o.has("pinned")) p.pinned = o.optInt("pinned", 0)
                     val id = db.save(p)
                     val items = o.optJSONArray("items")
                     if (p.kind == 1 && items != null) {
@@ -174,9 +196,10 @@ class MainActivity : Activity() {
                 }
             } else {
                 // CSV: shortcut,phrase[,note] — the format Texpand exports.
-                for (line in raw.lines()) {
-                    if (line.isBlank()) continue
-                    val cells = parseCsvLine(line)
+                // Parsed as a whole document, so a quoted phrase may contain
+                // commas and line breaks; 1.0 read it line by line and cut
+                // those phrases apart.
+                for (cells in parseCsv(raw)) {
                     if (cells.size < 2) continue
                     val sc = cells[0].trim()
                     if (sc.isEmpty() || sc.equals("shortcut", true)) continue
@@ -196,23 +219,29 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun parseCsvLine(line: String): List<String> {
-        val out = ArrayList<String>()
+    /** A whole-document CSV reader: quotes protect commas and line breaks. */
+    private fun parseCsv(text: String): List<List<String>> {
+        val rows = ArrayList<List<String>>()
+        var row = ArrayList<String>()
         var cur = StringBuilder()
         var inQuotes = false
         var i = 0
-        while (i < line.length) {
-            val ch = line[i]
+        fun endCell() { row.add(cur.toString()); cur = StringBuilder() }
+        fun endRow() { endCell(); if (row.any { it.isNotBlank() }) rows.add(row); row = ArrayList() }
+        while (i < text.length) {
+            val ch = text[i]
             when {
-                inQuotes && ch == '"' && i + 1 < line.length && line[i + 1] == '"' -> { cur.append('"'); i++ }
+                inQuotes && ch == '"' && i + 1 < text.length && text[i + 1] == '"' -> { cur.append('"'); i++ }
                 ch == '"' -> inQuotes = !inQuotes
-                ch == ',' && !inQuotes -> { out.add(cur.toString()); cur = StringBuilder() }
+                !inQuotes && ch == ',' -> endCell()
+                !inQuotes && ch == '\n' -> endRow()
+                !inQuotes && ch == '\r' -> Unit
                 else -> cur.append(ch)
             }
             i++
         }
-        out.add(cur.toString())
-        return out
+        if (cur.isNotEmpty() || row.isNotEmpty()) endRow()
+        return rows
     }
 
     private fun csvCell(s: String): String =
@@ -230,11 +259,15 @@ class MainActivity : Activity() {
     private fun buildBackup(): String {
         val rootObj = JSONObject()
         rootObj.put("app", "Lemma")
-        rootObj.put("version", 1)
+        rootObj.put("version", 2)
         val arr = JSONArray()
         for (p in db.allPhrases()) {
             val o = JSONObject()
             o.put("shortcut", p.shortcut); o.put("phrase", p.phrase); o.put("note", p.note); o.put("kind", p.kind)
+            o.put("oSmartCase", p.oSmartCase); o.put("oAppendSpace", p.oAppendSpace)
+            o.put("oTrigger", p.oTrigger); o.put("oInstant", p.oInstant)
+            o.put("oWithinWords", p.oWithinWords); o.put("oUndo", p.oUndo)
+            o.put("pinned", p.pinned)
             if (p.kind == 1) {
                 val items = JSONArray()
                 db.listItems(p.id).forEach { items.put(it) }

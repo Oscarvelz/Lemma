@@ -75,7 +75,13 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         val prefs = Prefs(applicationContext)
         prefs.lastWatchdogAt = System.currentTimeMillis()
         CompanionService.start(applicationContext)
-        if (!Persistence.accessibilityEnabled(applicationContext)) {
+        val now = System.currentTimeMillis()
+        // At most one repair notice every six hours: the watchdog runs every
+        // 15 minutes, and a notice every run teaches the user to ignore it.
+        if (!Persistence.accessibilityEnabled(applicationContext) &&
+            now - prefs.lastAccessibilityAlertAt > 6 * 60 * 60 * 1000L
+        ) {
+            prefs.lastAccessibilityAlertAt = now
             // Nothing can turn accessibility back on but the user; leave a door.
             val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             if (android.os.Build.VERSION.SDK_INT >= 26) {

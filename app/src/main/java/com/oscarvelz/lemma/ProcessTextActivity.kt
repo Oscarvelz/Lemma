@@ -22,7 +22,11 @@ class ProcessTextActivity : Activity() {
 
         val match = if (selected.isNotEmpty()) db.findByShortcut(selected) else null
         if (match != null && match.kind == 0 && !readOnly) {
-            val (body, _) = Variables.apply(match.phrase, this)
+            var raw = match.phrase
+            val prefs = Prefs(this)
+            if (eff(match.oSmartCase, prefs.smartCase)) raw = Variables.smartCase(selected, raw)
+            val (body, _) = Variables.apply(raw, this)
+            db.markUsed(match.id)
             finishWith(body)
             return
         }
@@ -41,6 +45,7 @@ class ProcessTextActivity : Activity() {
                 c.setOnClickListener {
                     if (readOnly) finish() else {
                         val (body, _) = Variables.apply(p.phrase, this)
+                        db.markUsed(p.id)
                         finishWith(body)
                     }
                 }
@@ -54,6 +59,7 @@ class ProcessTextActivity : Activity() {
                         ic.setOnClickListener {
                             if (readOnly) finish() else {
                                 val (body, _) = Variables.apply(item, this)
+                                db.markUsed(p.id)
                                 finishWith(body)
                             }
                         }

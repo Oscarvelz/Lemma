@@ -90,7 +90,10 @@ class SurvivalActivity : Activity() {
         val fails = prefs.failures()
         if (fails.isNotEmpty()) {
             Ui.text(c4, "Apps where expansion has failed:", 14f, Ui.RED, bold = true)
-            for ((pkg, n) in fails.take(6)) Ui.text(c4, "· ${appLabel(pkg)} — $n times", 13f, Ui.MUTED)
+            for ((pkg, n) in fails.take(6)) {
+                val at = prefs.failureAt(pkg)
+                Ui.text(c4, "· ${appLabel(pkg)} — $n times${if (at > 0) ", last ${fmt(at)}" else ""}", 13f, Ui.MUTED)
+            }
             Ui.ghostButton(c4, "Clear the failure list") { prefs.clearFailures(); render() }
         }
 

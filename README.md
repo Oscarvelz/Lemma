@@ -9,6 +9,11 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   status and one-tap repairs.
 - Two replacement roads: accessibility set-text, verified; if it does not
   land, clipboard paste with the user's clipboard restored afterwards.
+- 1.1: pinned and most-used phrases lead the lists, smarter near-shortcut
+  suggestions, custom date/time formats such as `{date:MM/dd/yyyy}`,
+  overlay opacity and position, a clipboard row in the assistant, backup
+  format 2 (per-phrase settings survive), and a CSV reader that keeps
+  quoted multi-line phrases whole.
 
 Package: `com.oscarvelz.lemma`. Built by GitHub Actions; the fixed signing
 key lives in `app/debug.p12` so every version updates the previous one.

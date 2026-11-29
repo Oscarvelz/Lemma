@@ -6,6 +6,7 @@ import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.Toast
 
 class PhraseEditActivity : Activity() {
@@ -18,6 +19,10 @@ class PhraseEditActivity : Activity() {
     private lateinit var noteField: EditText
     private lateinit var itemsField: EditText
     private lateinit var kindSpinner: Spinner
+    private lateinit var pinnedSwitch: Switch
+    private var pinned: Boolean = false
+    private var loadedUseCount: Long = 0
+    private var loadedLastUsed: Long = 0
     private val overrideSpinners = HashMap<String, Spinner>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,6 +31,7 @@ class PhraseEditActivity : Activity() {
         editingId = intent.getLongExtra("id", 0)
         buildUi()
         if (editingId != 0L) loadExisting()
+        else intent.getStringExtra("prefill_phrase")?.let { phraseField.setText(it) }
     }
 
     private fun field(parent: LinearLayout, hint: String, multi: Boolean = false): EditText {
@@ -59,6 +65,7 @@ class PhraseEditActivity : Activity() {
         Ui.text(main, "For a list, write the items below instead, one per line.", 12f, Ui.MUTED)
         itemsField = field(main, "List items, one per line", multi = true)
         noteField = field(main, "Note (optional)")
+        pinnedSwitch = Ui.switchRow(main, "Pin to the top of every list", false) { pinned = it }
 
         val vars = Ui.card(root)
         Ui.text(vars, "Insert a variable into the phrase", 14f, Ui.GOLD, bold = true)
@@ -89,7 +96,11 @@ class PhraseEditActivity : Activity() {
     private fun spinVal(key: String): Int = (overrideSpinners[key]?.selectedItemPosition ?: 0) - 1
 
     private fun loadExisting() {
-        val p = db.allPhrases().firstOrNull { it.id == editingId } ?: return
+        val p = db.getById(editingId) ?: return
+        loadedUseCount = p.useCount
+        loadedLastUsed = p.lastUsed
+        pinned = p.pinned == 1
+        pinnedSwitch.isChecked = pinned
         shortcutField.setText(p.shortcut)
         phraseField.setText(p.phrase)
         noteField.setText(p.note)
@@ -109,6 +120,22 @@ class PhraseEditActivity : Activity() {
             Toast.makeText(this, "The shortcut cannot be empty.", Toast.LENGTH_SHORT).show()
             return
         }
+        if (sc.any { it.isWhitespace() }) {
+            // A shortcut with a space can never be matched while typing; say
+            // so here instead of saving a phrase that silently never fires.
+            Toast.makeText(this, "The shortcut must be a single word, with no spaces.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val kind = kindSpinner.selectedItemPosition
+        val items = itemsField.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (kind == 0 && phraseField.text.toString().isBlank()) {
+            Toast.makeText(this, "Write the phrase this shortcut expands to.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (kind == 1 && items.isEmpty()) {
+            Toast.makeText(this, "A list needs at least one item, one per line.", Toast.LENGTH_LONG).show()
+            return
+        }
         val clash = db.findByShortcut(sc)
         if (clash != null && clash.id != editingId) {
             Toast.makeText(this, "“$sc” already exists. Edit that one instead.", Toast.LENGTH_LONG).show()
@@ -117,16 +144,16 @@ class PhraseEditActivity : Activity() {
         val p = Phrase()
         p.id = editingId
         p.shortcut = sc
-        p.kind = kindSpinner.selectedItemPosition
+        p.kind = kind
         p.phrase = phraseField.text.toString()
         p.note = noteField.text.toString().trim()
+        p.pinned = if (pinned) 1 else 0
+        p.useCount = loadedUseCount
+        p.lastUsed = loadedLastUsed
         p.oSmartCase = spinVal("smart"); p.oAppendSpace = spinVal("space"); p.oTrigger = spinVal("trigger")
         p.oInstant = spinVal("instant"); p.oWithinWords = spinVal("within"); p.oUndo = spinVal("undo")
         val id = db.save(p)
-        if (p.kind == 1) {
-            val items = itemsField.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
-            db.setListItems(id, items)
-        }
+        if (p.kind == 1) db.setListItems(id, items)
         Toast.makeText(this, "Saved “$sc”.", Toast.LENGTH_SHORT).show()
         finish()
     }

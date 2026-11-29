@@ -16,6 +16,9 @@ object Variables {
         "{date}" to "Date, 2026-11-28",
         "{time}" to "Time, 14:30",
         "{datetime}" to "Date and time",
+        "{date:MM/dd/yyyy}" to "Date, your own format",
+        "{time:h:mm a}" to "Time, your own format",
+        "{datetime:EEE, MMM d}" to "Date and time, your own format",
         "{day}" to "Day of month, 28",
         "{dayname}" to "Day name, Saturday",
         "{dayshort}" to "Day name, short",
@@ -37,6 +40,16 @@ object Variables {
         val cal = Calendar.getInstance()
         fun fmt(p: String) = SimpleDateFormat(p, Locale.getDefault()).format(now)
         var s = raw
+        // Custom formats first: {date:MM/dd/yyyy}, {time:h:mm a},
+        // {datetime:EEE, MMM d}. An invalid pattern is left untouched, so a
+        // typo is visible instead of silently swallowing the phrase.
+        s = Regex("\\{(date|time|datetime):([^{}]+)\\}").replace(s) { m ->
+            try {
+                SimpleDateFormat(m.groupValues[2].trim(), Locale.getDefault()).format(now)
+            } catch (_: Exception) {
+                m.value
+            }
+        }
         s = s.replace("{clipboard}", clipboardText(ctx))
         s = s.replace("{datetime}", fmt("yyyy-MM-dd HH:mm"))
         s = s.replace("{date}", fmt("yyyy-MM-dd"))
@@ -75,8 +88,10 @@ object Variables {
         if (letters.isEmpty()) return phrase
         if (letters.all { it.isUpperCase() } && letters.length > 1) return phrase.uppercase(Locale.getDefault())
         if (typed[0].isUpperCase() && letters.drop(1).all { it.isLowerCase() }) {
-            return phrase.split(" ").joinToString(" ") { w ->
-                w.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+            // Title-case every word while preserving the phrase's own spacing
+            // and line breaks exactly.
+            return Regex("\\S+").replace(phrase) { m ->
+                m.value.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
             }
         }
         return phrase

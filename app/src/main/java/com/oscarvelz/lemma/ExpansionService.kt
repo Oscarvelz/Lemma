@@ -56,6 +56,13 @@ class ExpansionService : AccessibilityService() {
         val beforeSel: Int, val at: Long
     )
 
+    // Where the assistant was opened from, so its insertion can find the
+    // field again even when opening the panel moved the input focus.
+    private data class TargetSnapshot(
+        val pkg: String, val text: String, val sel: Int, val selEnd: Int, val at: Long
+    )
+    private var assistantTarget: TargetSnapshot? = null
+
     private val assistantReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             if (intent.action == ACTION_SHOW_ASSISTANT) showAssistant()
@@ -153,7 +160,7 @@ class ExpansionService : AccessibilityService() {
             if (word.isNotEmpty()) {
                 val p = db.findByShortcut(word)
                 if (p != null && eff(p.oTrigger, prefs.expandOnTrigger)) {
-                    if (p.kind == 1) { showChooser(p, node, start, sel - 1, pkg); return }
+                    if (p.kind == 1) { showChooser(p, node, start, sel - 1, pkg, trigger); return }
                     expand(node, p, typed = word, start = start, end = sel, trigger = trigger, pkg = pkg)
                     return
                 }
@@ -220,11 +227,11 @@ class ExpansionService : AccessibilityService() {
         else null
 
         if (setText(node, newText, newSel)) {
-            noteSuccess(pkg); return
+            noteSuccess(pkg, p.id); return
         }
         // Road 2: select the shortcut and paste, then restore the clipboard.
         if (pasteReplace(node, start, end, insertion, newSel)) {
-            noteSuccess(pkg); return
+            noteSuccess(pkg, p.id); return
         }
         prefs.noteFailure(pkg)
     }
@@ -284,27 +291,52 @@ class ExpansionService : AccessibilityService() {
         return false
     }
 
-    private fun noteSuccess(pkg: String) {
+    private fun noteSuccess(pkg: String, phraseId: Long? = null) {
         prefs.lastExpansionAt = System.currentTimeMillis()
         prefs.lastExpansionApp = pkg
         prefs.expansionsTotal = prefs.expansionsTotal + 1
+        if (phraseId != null) db.markUsed(phraseId)
+    }
+
+    private fun findEditableByText(node: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? {
+        if (node.isEditable && node.text?.toString() == text) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            findEditableByText(child, text)?.let { return it }
+        }
+        return null
     }
 
     /** Insert arbitrary text into the currently focused field (assistant / chooser). */
-    private fun insertIntoField(text: String) {
-        val node = focusedEditNode() ?: return
+    private fun insertIntoField(text: String, phraseId: Long? = null) {
+        var node = focusedEditNode()
+        val target = assistantTarget
+        if (node != null && target != null && System.currentTimeMillis() - target.at < 120_000) {
+            val focusedText = node.text?.toString() ?: ""
+            if (focusedText != target.text) {
+                // The panel moved the focus; recover the field it came from by
+                // the exact text it held when the assistant opened.
+                val root = rootInActiveWindow
+                val recovered = if (root != null) findEditableByText(root, target.text) else null
+                if (recovered != null) node = recovered
+            }
+        }
+        if (node == null) { if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg); return }
         val cur = node.text?.toString() ?: ""
         var sel = node.textSelectionStart
         var selEnd = node.textSelectionEnd
-        if (sel < 0) { sel = cur.length; selEnd = cur.length }
-        if (selEnd < sel) selEnd = sel
-        val (body, cursorInBody) = Variables.apply(text, this)
-        val newText = cur.substring(0, sel) + body + cur.substring(selEnd.coerceAtMost(cur.length))
-        val newSel = sel + if (cursorInBody >= 0) cursorInBody else body.length
-        if (!setText(node, newText, newSel)) {
-            pasteReplace(node, sel, selEnd, body, newSel)
+        if (target != null && cur == target.text && (sel < 0 || System.currentTimeMillis() - target.at < 120_000)) {
+            sel = target.sel; selEnd = target.selEnd
         }
-        noteSuccess(curPkg)
+        if (sel < 0) { sel = cur.length; selEnd = cur.length }
+        sel = sel.coerceIn(0, cur.length)
+        selEnd = selEnd.coerceIn(sel, cur.length)
+        val (body, cursorInBody) = Variables.apply(text, this)
+        val newText = cur.substring(0, sel) + body + cur.substring(selEnd)
+        val newSel = sel + if (cursorInBody >= 0) cursorInBody else body.length
+        val ok = setText(node, newText, newSel) || pasteReplace(node, sel, selEnd, body, newSel)
+        if (ok) noteSuccess(curPkg, phraseId)
+        else if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg)
     }
 
     // ---------------------------------------------------------------- overlays
@@ -314,6 +346,7 @@ class ExpansionService : AccessibilityService() {
         lay.orientation = LinearLayout.VERTICAL
         val bg = GradientDrawable()
         bg.setColor(Color.rgb(24, 23, 29))
+        if (::prefs.isInitialized) bg.alpha = (prefs.overlayOpacity.coerceIn(50, 100) * 255) / 100
         bg.cornerRadius = 36f
         bg.setStroke(2, Color.rgb(216, 164, 65))
         lay.background = bg
@@ -336,15 +369,18 @@ class ExpansionService : AccessibilityService() {
         val flags = if (focusable) 0 else
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         val lp = WindowManager.LayoutParams(width, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT)
-        lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        lp.y = 260
+        when (if (::prefs.isInitialized) prefs.overlayPosition else 0) {
+            1 -> { lp.gravity = Gravity.CENTER; lp.y = 0 }
+            2 -> { lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; lp.y = 140 }
+            else -> { lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; lp.y = 260 }
+        }
         return lp
     }
 
     private fun showPreview(p: Phrase) {
         hidePreview()
         val lay = card()
-        val label = if (p.kind == 1) "${p.shortcut}  ·  list…" else "${p.shortcut}  →  ${p.phrase.take(60)}"
+        val label = if (p.kind == 1) "${p.shortcut}  ·  list…" else "${p.shortcut}  →  ${p.phrase.replace('\n', ' ').take(60)}"
         val tv = row(label, 15f, bold = true)
         tv.setTextColor(Color.rgb(216, 164, 65))
         tv.setOnClickListener {
@@ -402,7 +438,9 @@ class ExpansionService : AccessibilityService() {
     }
 
     private fun showSuggestionList(matches: List<Phrase>) {
-        val items = matches.map { "${it.shortcut}  →  ${it.phrase.take(50)}" }
+        val items = matches.map {
+            if (it.kind == 1) "${it.shortcut}  ·  list" else "${it.shortcut}  →  ${it.phrase.replace('\n', ' ').take(50)}"
+        }
         showPanel("Suggestions", items) { i ->
             val node = focusedEditNode() ?: return@showPanel
             val (word, start) = wordBefore(curText, curSel)
@@ -414,30 +452,65 @@ class ExpansionService : AccessibilityService() {
         }
     }
 
-    private fun showChooser(p: Phrase, node: AccessibilityNodeInfo, start: Int, end: Int, pkg: String) {
+    private fun showChooser(
+        p: Phrase, node: AccessibilityNodeInfo, start: Int, end: Int, pkg: String,
+        trigger: Char? = null
+    ) {
         val items = db.listItems(p.id)
         if (items.isEmpty()) return
-        val capturedStart = start; val capturedEnd = end
-        showPanel(p.shortcut, items) { i ->
+        val capturedStart = start
+        // A typed trigger is consumed and re-appended to the chosen item
+        // below; without this the field would keep its own copy as well.
+        val capturedEnd = if (trigger != null) end + 1 else end
+        val shownItems = items.map { it.replace('\n', ' ') }
+        showPanel(p.shortcut, shownItems) { i ->
             val n = focusedEditNode() ?: return@showPanel
             var body = items[i]
             if (eff(p.oSmartCase, prefs.smartCase)) body = Variables.smartCase(p.shortcut, body)
             val (withVars, cursorInBody) = Variables.apply(body, this)
             var insertion = withVars
-            if (eff(p.oAppendSpace, prefs.appendSpace)) insertion += " "
+            var cursorOffset = if (cursorInBody >= 0) cursorInBody else insertion.length
+            // A list reached by a trigger keeps that trigger, exactly like a
+            // plain phrase: punctuation is appended, a space follows the
+            // append-space rule. In 1.0 the punctuation was silently lost.
+            if (trigger != null && trigger in PUNCT) {
+                insertion += trigger
+                if (cursorInBody < 0) cursorOffset += 1
+            }
+            if (trigger == ' ' && eff(p.oAppendSpace, prefs.appendSpace)) {
+                insertion += " "
+                if (cursorInBody < 0) cursorOffset += 1
+            }
+            if (trigger == null && eff(p.oAppendSpace, prefs.appendSpace)) {
+                insertion += " "
+                if (cursorInBody < 0) cursorOffset += 1
+            }
             val before = n.text?.toString() ?: curText
-            val s = capturedStart.coerceAtMost(before.length)
-            val e = capturedEnd.coerceAtMost(before.length)
+            val s = capturedStart.coerceIn(0, before.length)
+            val e = capturedEnd.coerceIn(s, before.length)
             val newText = before.substring(0, s) + insertion + before.substring(e)
-            val newSel = s + if (cursorInBody >= 0) cursorInBody else insertion.length
-            if (!setText(n, newText, newSel)) pasteReplace(n, s, e, insertion, newSel)
-            noteSuccess(pkg)
+            val newSel = s + cursorOffset
+            lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
+                UndoState(pkg, before, newText, s + p.shortcut.length + if (trigger != null) 1 else 0, System.currentTimeMillis())
+            else null
+            val ok = setText(n, newText, newSel) || pasteReplace(n, s, e, insertion, newSel)
+            if (ok) noteSuccess(pkg, p.id) else prefs.noteFailure(pkg)
         }
     }
 
     /** The Text Input Assistant: every phrase, searchable, tap to insert. */
     fun showAssistant() {
         hidePanel(); hidePreview()
+        // Remember the field this assistant is for, before the panel exists.
+        val targetNode = focusedEditNode()
+        assistantTarget = if (targetNode != null) {
+            val t = targetNode.text?.toString() ?: curText
+            var s = targetNode.textSelectionStart
+            var e = targetNode.textSelectionEnd
+            if (s < 0) { s = t.length; e = t.length }
+            if (e < s) e = s
+            TargetSnapshot(curPkg, t, s, e, System.currentTimeMillis())
+        } else null
         val lay = card()
         lay.addView(row("Lemma assistant", 16f, bold = true).apply { setTextColor(Color.rgb(216, 164, 65)) })
         val search = EditText(this)
@@ -451,17 +524,35 @@ class ExpansionService : AccessibilityService() {
         scroll.addView(inner)
         scroll.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 560)
         lay.addView(scroll)
-        fun fill(list: List<Phrase>) {
+        fun fill(list: List<Phrase>, query: String = "") {
             inner.removeAllViews()
+            if (query.isEmpty()) {
+                val clip = Variables.clipboardText(this)
+                if (clip.isNotBlank()) {
+                    val tv = row("Clipboard  →  ${clip.replace('\n', ' ').take(50)}", 16f)
+                    tv.setTextColor(Color.rgb(216, 164, 65))
+                    tv.setOnClickListener {
+                        hidePanel()
+                        handler.postDelayed({ insertIntoField(clip) }, 40)
+                    }
+                    inner.addView(tv)
+                }
+            }
             for (p in list) {
-                val label = if (p.kind == 1) "${p.shortcut}  ·  list" else "${p.shortcut}  →  ${p.phrase.take(50)}"
+                val pin = if (p.pinned == 1) "★  " else ""
+                val label = if (p.kind == 1) "$pin${p.shortcut}  ·  list" else "$pin${p.shortcut}  →  ${p.phrase.replace('\n', ' ').take(50)}"
                 val tv = row(label, 16f)
                 tv.setOnClickListener {
                     hidePanel()
                     if (p.kind == 1) {
                         val items = db.listItems(p.id)
-                        showPanel(p.shortcut, items) { i -> insertIntoField(items[i]) }
-                    } else insertIntoField(p.phrase)
+                        val shown = items.map { it.replace('\n', ' ') }
+                        showPanel(p.shortcut, shown) { i ->
+                            handler.postDelayed({ insertIntoField(items[i], p.id) }, 40)
+                        }
+                    } else {
+                        handler.postDelayed({ insertIntoField(p.phrase, p.id) }, 40)
+                    }
                 }
                 inner.addView(tv)
             }
@@ -471,7 +562,7 @@ class ExpansionService : AccessibilityService() {
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) {
                 val q = s?.toString()?.trim() ?: ""
-                fill(if (q.isEmpty()) db.allPhrases() else db.search(q))
+                fill(if (q.isEmpty()) db.allPhrases() else db.search(q), q)
             }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
