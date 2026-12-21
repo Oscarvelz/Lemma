@@ -743,7 +743,7 @@ class ExpansionService : AccessibilityService() {
      * failure were booked against whatever app the last event touched.
      */
     private fun resolveTargetNode(): Pair<AccessibilityNodeInfo, TargetSnapshot?>? {
-        var node = focusedEditNode() ?: return null
+        var node = focusedEditNode(assistantTarget?.pkg ?: curPkg) ?: return null
         val target = assistantTarget
         if (target != null && System.currentTimeMillis() - target.at < 120_000) {
             val focusedText = node.text?.toString() ?: ""
@@ -922,7 +922,7 @@ class ExpansionService : AccessibilityService() {
             // The tap acts on the field as it is NOW: the word is re-read
             // from the node and must still be this shortcut, or the tap
             // belongs to a state that no longer exists and does nothing.
-            val node = focusedEditNode() ?: return@setOnClickListener
+            val node = focusedEditNode(curPkg) ?: return@setOnClickListener
             val pkg = node.packageName?.toString() ?: return@setOnClickListener
             val text = node.text?.toString() ?: return@setOnClickListener
             val sel = node.textSelectionStart.coerceIn(0, text.length)
@@ -964,7 +964,7 @@ class ExpansionService : AccessibilityService() {
     private fun undoNow() {
         val u = lastUndo ?: return
         if (System.currentTimeMillis() - u.at > 30_000) { lastUndo = null; return }
-        val node = focusedEditNode() ?: return
+        val node = focusedEditNode(u.pkg) ?: return
         hidePreview()
         // Proven before it writes: the field in front must be the field the
         // expansion happened in, still holding the expansion's text. Until
@@ -1077,7 +1077,7 @@ class ExpansionService : AccessibilityService() {
             }
         }
         showPanel("Suggestions", items) { i ->
-            val node = focusedEditNode() ?: return@showPanel
+            val node = focusedEditNode(curPkg) ?: return@showPanel
             val pkg = node.packageName?.toString() ?: return@showPanel
             val text = node.text?.toString() ?: return@showPanel
             val sel = node.textSelectionStart.coerceIn(0, text.length)
@@ -1109,7 +1109,7 @@ class ExpansionService : AccessibilityService() {
         val capturedEnd = if (trigger != null) end + 1 else end
         val shownItems = items.map { it.replace('\n', ' ') }
         showPanel(p.shortcut, shownItems) { i ->
-            val n = focusedEditNode() ?: return@showPanel
+            val n = focusedEditNode(curPkg) ?: return@showPanel
             var body = items[i]
             if (eff(p.oSmartCase, prefs.smartCase)) body = Variables.smartCase(p.shortcut, body)
             val (withVars, cursorInBody) = Variables.apply(body, this)
@@ -1151,7 +1151,7 @@ class ExpansionService : AccessibilityService() {
     fun showAssistant() {
         hidePanel(); hidePreview()
         // Remember the field this assistant is for, before the panel exists.
-        val targetNode = focusedEditNode()
+        val targetNode = focusedEditNode(curPkg)
         assistantTarget = if (targetNode != null) {
             val t = targetNode.text?.toString() ?: curText
             var s = targetNode.textSelectionStart
