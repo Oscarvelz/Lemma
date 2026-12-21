@@ -20,6 +20,25 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.2: the Beeper wave and two finishes. Oscar tried to answer a
+  message inside a Beeper chat bubble and Lemma stayed silent, as if
+  off, while working everywhere else; and where expansions did land
+  through the paste road, the shortcut stayed in the field beside
+  its expansion. Two causes, both in the engine: the field was
+  derived from the active window's focus, and a floating bubble is
+  not the active window, so no field was ever found there; the
+  engine now trusts the event's own source first. And the paste
+  road verified itself with "the insertion is somewhere in the
+  field", which a failed selection passes with honours; it now
+  verifies the field reads exactly as it should, and repairs a
+  wrong landing once through set-text before booking a failure.
+  The house dialogs gain their premium finish: an icon beside the
+  title (wrap law rule 12), the title in the accent, the premium
+  line of rule 16 under it, and a shell bordered in the accent at
+  45%; the doors dialog carries the doors icon. Survival's state
+  lines are recomposed: the state word on its own line, the
+  explanation full width under it, never wrapped beside the word
+  like a centered paragraph (class 17).
 - 1.9.1: four cures from Oscar's phone. (1) The crazy field after
   actions: the automatic backspace-undo guessed from the whole
   field's text ("after-text minus its last character"), so any app

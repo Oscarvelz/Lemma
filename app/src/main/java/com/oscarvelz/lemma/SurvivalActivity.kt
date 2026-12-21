@@ -46,22 +46,27 @@ class SurvivalActivity : Activity() {
      * the state color, no line is.
      */
     private fun stateLine(parent: LinearLayout, word: String, ok: Boolean, rest: String) {
-        val rowLay = LinearLayout(this)
-        rowLay.orientation = LinearLayout.HORIZONTAL
+        // The state word stands on its own line and the explanation
+        // under it, full width, left aligned (Oscar, 2026-12-21, on the
+        // Battery card). Word and explanation used to share one row, so
+        // the explanation wrapped inside the narrow column beside the
+        // word and its last line landed mid-field, reading as a centered
+        // paragraph: class 17 of the wrap law, in his screenshot.
         val w = TextView(this)
         w.text = word
-        w.textSize = 14f
+        w.textSize = 15f
         w.setTextColor(if (ok) Ui.GREEN else Ui.RED)
         w.setTypeface(w.typeface, android.graphics.Typeface.BOLD)
-        rowLay.addView(w)
+        parent.addView(w)
         val r = TextView(this)
         r.text = rest
         r.textSize = 14f
-        r.setTextColor(Ui.TEXT)
-        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        lp.leftMargin = Ui.dp(this, 6)
-        rowLay.addView(r, lp)
-        parent.addView(rowLay)
+        r.setTextColor(Ui.MUTED)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = Ui.dp(this, 2)
+        parent.addView(r, lp)
     }
 
     private fun render() {

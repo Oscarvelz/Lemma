@@ -554,27 +554,59 @@ object Ui {
     // dialog in the house card, house rows and house buttons, and every
     // call site in the app goes through them.
 
-    private fun dialogShell(activity: Activity, title: String, body: String?): Pair<AlertDialog, LinearLayout> {
+    private fun dialogShell(
+        activity: Activity, title: String, body: String?,
+        iconRes: Int = R.drawable.ic_medallion
+    ): Pair<AlertDialog, LinearLayout> {
         val lay = LinearLayout(activity)
         lay.orientation = LinearLayout.VERTICAL
         lay.setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), dp(activity, 18))
+        // The premium finish (Oscar, 2026-12-21: the doors box read
+        // flat): the dialog carries its icon beside its title, as wrap
+        // law rule 12 has always demanded, the title speaks in the
+        // accent, and under it runs the house's premium line, rule 16:
+        // the accent at border strength, fading at both ends. The shell
+        // itself is bordered in that same 45% accent, so the box has a
+        // rim of light instead of a plain grey edge.
+        val headRow = LinearLayout(activity)
+        headRow.orientation = LinearLayout.HORIZONTAL
+        headRow.gravity = Gravity.CENTER_VERTICAL
+        val icon = android.widget.ImageView(activity)
+        try { icon.setImageResource(iconRes) } catch (_: Exception) {}
+        val ilp = LinearLayout.LayoutParams(dp(activity, 26), dp(activity, 26))
+        ilp.rightMargin = dp(activity, 10)
+        headRow.addView(icon, ilp)
         val t = TextView(activity)
         t.text = title
         t.textSize = 17f
-        t.setTextColor(TEXT)
+        t.setTextColor(GOLD)
         t.setTypeface(t.typeface, Typeface.BOLD)
-        lay.addView(t)
+        headRow.addView(t)
+        lay.addView(headRow)
+        val line = View(activity)
+        val fade = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(
+                android.graphics.Color.TRANSPARENT,
+                borderOf(GOLD),
+                android.graphics.Color.TRANSPARENT
+            )
+        )
+        line.background = fade
+        val llp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 1))
+        llp.topMargin = dp(activity, 12)
+        lay.addView(line, llp)
         if (body != null) {
             val b = TextView(activity)
             b.text = body
             b.textSize = 14f
             b.setTextColor(MUTED)
-            b.setPadding(0, dp(activity, 6), 0, 0)
+            b.setPadding(0, dp(activity, 10), 0, 0)
             lay.addView(b)
         }
         val dlg = AlertDialog.Builder(activity).setView(lay).create()
         dlg.setOnShowListener {
-            dlg.window?.setBackgroundDrawable(box(activity, CARD, 16, stroke = true))
+            dlg.window?.setBackgroundDrawable(box(activity, CARD, 20, borderOf(GOLD)))
         }
         return dlg to lay
     }
@@ -598,7 +630,7 @@ object Ui {
                 b.background = box(activity, RED_TINT, 12, borderOf(RED))
             }
             else -> {
-                b.setTextColor(TEXT)
+                b.setTextColor(MUTED)
                 b.background = box(activity, SUNKEN, 12, stroke = true)
             }
         }
@@ -640,9 +672,9 @@ object Ui {
     /** A single choice from a list of house rows; the current one wears the tint. */
     fun choose(
         activity: Activity, title: String, items: List<String>,
-        selectedIndex: Int = -1, onPick: (Int) -> Unit
+        selectedIndex: Int = -1, iconRes: Int = R.drawable.ic_medallion, onPick: (Int) -> Unit
     ) {
-        val (dlg, lay) = dialogShell(activity, title, null)
+        val (dlg, lay) = dialogShell(activity, title, null, iconRes)
         val listBox = LinearLayout(activity)
         listBox.orientation = LinearLayout.VERTICAL
         val lp = LinearLayout.LayoutParams(

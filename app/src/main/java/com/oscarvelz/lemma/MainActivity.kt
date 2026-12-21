@@ -374,7 +374,8 @@ class MainActivity : Activity() {
                 "Import or restore",
                 "Export",
                 "Settings"
-            )
+            ),
+            iconRes = R.drawable.ic_doors
         ) { which ->
             when (which) {
                 0 -> {

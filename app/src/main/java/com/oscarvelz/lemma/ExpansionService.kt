@@ -221,7 +221,7 @@ class ExpansionService : AccessibilityService() {
         // off, the engine sees nothing and draws nothing.
         if (prefs.enginePaused) { hidePreview(); hidePanel(); pending = null; return }
         if (!prefs.appAllowed(pkg)) { hidePreview(); return }
-        val node = focusedEditNode() ?: run { hidePreview(); return }
+        val node = eventEditNode(event) ?: focusedEditNode() ?: run { hidePreview(); return }
         // Password fields are out of bounds unless the user opts in: there
         // is nothing to gain by expanding text where a password is typed.
         if (node.isPassword && !prefs.workInPasswords) { hidePreview(); pending = null; return }
@@ -240,6 +240,22 @@ class ExpansionService : AccessibilityService() {
             if (tryUndo(node, text, sel, pkg)) return
             handleTextChange(node, text, sel, pkg)
         }
+    }
+
+    /**
+     * The field the event itself names. A floating bubble or a second
+     * window (Beeper's reply bubble, Oscar's report of 2026-12-21) is
+     * not the active window, so deriving the field from the active
+     * window's focus found nothing there and the engine stayed silent,
+     * as if off, while working everywhere else. The event's own source
+     * is the field that changed; it is trusted first, and the window
+     * search remains as the fallback it always was.
+     */
+    private fun eventEditNode(event: AccessibilityEvent): AccessibilityNodeInfo? {
+        val src = try { event.source } catch (_: Exception) { null } ?: return null
+        if (!src.isEditable) return null
+        try { src.refresh() } catch (_: Exception) {}
+        return src
     }
 
     private fun focusedEditNode(): AccessibilityNodeInfo? {
@@ -494,7 +510,7 @@ class ExpansionService : AccessibilityService() {
         }
         if (setTextRange(node, st.text, st.selStart, st.selEnd)) return true
         // Degraded road: paste the resulting text over the whole field.
-        return pasteReplace(node, 0, fieldText.length, st.text, st.selEnd)
+        return pasteReplace(node, 0, fieldText.length, st.text, st.selEnd, st.text)
     }
 
     /** An action typed as a shortcut: remove the shortcut (and its trigger), then run. */
@@ -569,7 +585,8 @@ class ExpansionService : AccessibilityService() {
     }
 
     private fun pasteReplace(
-        node: AccessibilityNodeInfo, start: Int, end: Int, insertion: String, newSel: Int
+        node: AccessibilityNodeInfo, start: Int, end: Int, insertion: String, newSel: Int,
+        expected: String
     ): Boolean {
         val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         val saved = try { cm.primaryClip } catch (_: Exception) { null }
@@ -597,9 +614,19 @@ class ExpansionService : AccessibilityService() {
         if (!pasted) return false
         node.refresh()
         val after = node.text?.toString() ?: ""
-        val landed = after.contains(insertion.trim())
-        if (landed) setSelection(node, newSel)
-        return landed
+        // The paste is proven against the field as it should now read,
+        // not against the insertion merely being present somewhere in
+        // it. Until 1.9.2 the test was "contains the insertion", which
+        // a failed selection passes with honours: the paste lands at
+        // the cursor, the field reads shortcut + expansion together,
+        // and the road reported success (Oscar's report of 2026-12-21:
+        // the command did not disappear). A wrong landing is repaired
+        // once by the set-text road before anyone books a failure.
+        if (after == expected) {
+            setSelection(node, newSel)
+            return true
+        }
+        return setText(node, expected, newSel)
     }
 
     /**
@@ -612,12 +639,12 @@ class ExpansionService : AccessibilityService() {
         selStart: Int, selEnd: Int, insertion: String
     ): Boolean {
         if (prefs.road(pkg) == 2) {
-            if (pasteReplace(node, selStart, selEnd, insertion, newSel)) return true
+            if (pasteReplace(node, selStart, selEnd, insertion, newSel, newText)) return true
             if (setText(node, newText, newSel)) { prefs.setRoad(pkg, 1); return true }
             return false
         }
         if (setText(node, newText, newSel)) { prefs.setRoad(pkg, 1); return true }
-        if (pasteReplace(node, selStart, selEnd, insertion, newSel)) { prefs.setRoad(pkg, 2); return true }
+        if (pasteReplace(node, selStart, selEnd, insertion, newSel, newText)) { prefs.setRoad(pkg, 2); return true }
         return false
     }
 
