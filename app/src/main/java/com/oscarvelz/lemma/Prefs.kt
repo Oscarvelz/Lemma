@@ -32,7 +32,7 @@ class Prefs(ctx: Context) {
     var seededActions: Boolean get() = sp.getBoolean("seeded_actions", false); set(v) = put("seeded_actions", v)
 
     // Appearance: the chosen theme (see Themes). 0 = Obsidian Gold.
-    var themeId: Int get() = sp.getInt("theme_id", 0); set(v) = put("theme_id", v)
+    var themeId: Int get() = sp.getInt("theme_id", 0); set(v) = sp.edit().putInt("theme_id", v).apply()
 
     // Per-app replacement road, learned from real attempts:
     // 0 = unknown, 1 = set-text works, 2 = paste works better here.
