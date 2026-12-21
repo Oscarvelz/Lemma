@@ -142,6 +142,7 @@ class SurvivalActivity : Activity() {
                     if (prefs.probeEditable) "yes, editable" else "yes, not editable"
                 } else "no"
             )
+            if (prefs.probeClass.isNotEmpty()) figure(c4, "Field class", prefs.probeClass)
             figure(c4, "Text the event carried", prefs.probePayload.toString())
             if (prefs.probeText >= 0) figure(c4, "Text read", prefs.probeText.toString())
             if (prefs.probeStage.isNotEmpty()) figure(c4, "How far it got", prefs.probeStage)

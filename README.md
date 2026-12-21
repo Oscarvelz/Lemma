@@ -20,6 +20,20 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.6: the second ear, and a probe that keeps the right reading.
+  Oscar's first probe screenshot (2026-12-21 18:51) showed a System
+  UI window change and no field: his navigation to Survival had
+  overwritten the bubble's own reading, because the probe recorded
+  every event kind. It now records only text events, and it also
+  keeps the field's class name. The same screenshot proved no text
+  event from the bubble survived to be read, which names the next
+  suspect in plain terms: the engine never subscribed to
+  text-selection events at all. A custom editor may report typing
+  only as selection movement; the service now subscribes to it,
+  and a selection event is processed through the undo and the
+  trigger path only, so a bare cursor move into old text can never
+  expand on its own, while a cursor standing right after a shortcut
+  and its trigger is answered like the typing it came from.
 - 1.9.5: measure first, and delete undoes actions. After three
   bubble cures missed, the engine grows a probe instead of a fourth
   guess: every event leaves its reading in Survival (app, kind,

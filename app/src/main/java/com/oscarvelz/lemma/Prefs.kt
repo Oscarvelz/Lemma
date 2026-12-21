@@ -125,6 +125,7 @@ class Prefs(ctx: Context) {
     var probePayload: Int get() = sp.getInt("probe_payload", 0); set(v) = sp.edit().putInt("probe_payload", v).apply()
     var probeText: Int get() = sp.getInt("probe_text", -1); set(v) = sp.edit().putInt("probe_text", v).apply()
     var probeStage: String get() = sp.getString("probe_stage", "") ?: ""; set(v) = sp.edit().putString("probe_stage", v).apply()
+    var probeClass: String get() = sp.getString("probe_class", "") ?: ""; set(v) = sp.edit().putString("probe_class", v).apply()
     var expansionsTotal: Long get() = sp.getLong("expansions_total", 0); set(v) = sp.edit().putLong("expansions_total", v).apply()
 
     /** One expansion, recorded in one write: the three facts can never be

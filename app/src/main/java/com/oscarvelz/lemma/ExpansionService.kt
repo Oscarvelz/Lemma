@@ -207,6 +207,7 @@ class ExpansionService : AccessibilityService() {
         }
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED,
             AccessibilityEvent.TYPE_VIEW_CLICKED,
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> Unit
@@ -223,7 +224,7 @@ class ExpansionService : AccessibilityService() {
         if (prefs.enginePaused) { hidePreview(); hidePanel(); pending = null; return }
         if (!prefs.appAllowed(pkg)) { hidePreview(); return }
         val node = eventEditNode(event) ?: focusedEditNode(pkg) ?: run {
-            noteProbe(pkg, event, null, -1)
+            if (isTextEvent(event)) noteProbe(pkg, event, null, -1)
             hidePreview(); return
         }
         // Password fields are out of bounds unless the user opts in: there
@@ -238,7 +239,7 @@ class ExpansionService : AccessibilityService() {
         // every status screen stayed green. It is coerced once, here, and
         // only the coerced value travels downstream.
         var sel = node.textSelectionStart.coerceIn(0, text.length)
-        if (text.isEmpty() && event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+        if (text.isEmpty() && isTextEvent(event)) {
             // A field that cannot speak for itself: inside Beeper's
             // bubble the node reports no text at all, and every reader
             // downstream took that silence for an empty field, so
@@ -249,17 +250,34 @@ class ExpansionService : AccessibilityService() {
             val payload = try { event.text?.joinToString("") { it } ?: "" } catch (_: Exception) { "" }
             if (payload.isNotEmpty()) {
                 text = payload
-                sel = (event.fromIndex + event.addedCount).coerceIn(0, text.length)
+                sel = if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED)
+                    event.fromIndex.coerceIn(0, text.length)
+                else
+                    (event.fromIndex + event.addedCount).coerceIn(0, text.length)
             }
         }
-        noteProbe(pkg, event, node, text.length)
+        if (isTextEvent(event)) noteProbe(pkg, event, node, text.length)
         curPkg = pkg; curText = text; curSel = sel
 
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
             if (tryUndo(node, text, sel, pkg)) return
             handleTextChange(node, text, sel, pkg)
+        } else if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) {
+            // A custom editor may report typing only as selection
+            // movement, never as a text change; until 1.9.6 the engine
+            // did not even subscribe to those events. A selection event
+            // is processed only through the undo and the trigger: a
+            // bare cursor move into old text must never expand on its
+            // own, but a cursor standing right after a shortcut and
+            // its trigger is a typing story, and it is answered.
+            if (tryUndo(node, text, sel, pkg)) return
+            if (sel >= 2 && text[sel - 1] in TRIGGERS) handleTextChange(node, text, sel, pkg)
         }
     }
+
+    private fun isTextEvent(e: AccessibilityEvent): Boolean =
+        e.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+            e.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
 
     /**
      * The field the event itself names. A floating bubble or a second
@@ -272,6 +290,7 @@ class ExpansionService : AccessibilityService() {
      */
     private fun probeTypeName(t: Int): String = when (t) {
         AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> "text changed"
+        AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> "selection changed"
         AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "window changed"
         AccessibilityEvent.TYPE_VIEW_CLICKED -> "clicked"
         AccessibilityEvent.TYPE_VIEW_FOCUSED -> "focused"
@@ -290,6 +309,7 @@ class ExpansionService : AccessibilityService() {
         prefs.probeEditable = node?.isEditable == true
         prefs.probePayload = try { event.text?.sumOf { it.length } ?: 0 } catch (_: Exception) { 0 }
         prefs.probeText = textLen
+        prefs.probeClass = node?.className?.toString() ?: event.className?.toString() ?: ""
         prefs.probeStage = "read"
     }
 
