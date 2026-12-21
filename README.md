@@ -20,6 +20,19 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.5: measure first, and delete undoes actions. After three
+  bubble cures missed, the engine grows a probe instead of a fourth
+  guess: every event leaves its reading in Survival (app, kind,
+  field found, editable or not, text the event carried, text read,
+  and how far it got: read, match, expanded, write failed, action
+  ran, action failed). Two things the probe's design already
+  exposed are cured in the same wave. A node that reports no text
+  failed every write verification on paper, because verification
+  meant reading the text back; a mute node's writes are now judged
+  by the action's own answer. And actions rejoin phrases under the
+  delete-to-undo rule, as in Texpand: the strict three-way proof of
+  1.9.1 is what makes it safe, executeSteps returns the state the
+  steps actually left, and the proof arms only on a point cursor.
 - 1.9.4: the bubble, third layer, the one Oscar's own test pointed
   to: Texpand works in Beeper's bubble and Lemma did not, so the
   events were arriving all along and the loss was inside Lemma.

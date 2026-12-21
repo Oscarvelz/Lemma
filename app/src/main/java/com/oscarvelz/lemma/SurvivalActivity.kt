@@ -130,6 +130,22 @@ class SurvivalActivity : Activity() {
         if (prefs.lastExpansionApp.isNotEmpty()) figure(c4, "Last expansion app", appLabel(prefs.lastExpansionApp))
         figure(c4, "Expansions in total", prefs.expansionsTotal.toString())
         figure(c4, "Last automatic check", fmt(prefs.lastWatchdogAt))
+        if (prefs.probeAt > 0) {
+            // The event probe (1.9.5): what the engine last saw, so a
+            // field where nothing works can be read instead of guessed.
+            figure(c4, "Last event", fmt(prefs.probeAt))
+            if (prefs.probePkg.isNotEmpty()) figure(c4, "Event app", appLabel(prefs.probePkg))
+            if (prefs.probeType.isNotEmpty()) figure(c4, "Event kind", prefs.probeType)
+            figure(
+                c4, "Field found",
+                if (prefs.probeNode) {
+                    if (prefs.probeEditable) "yes, editable" else "yes, not editable"
+                } else "no"
+            )
+            figure(c4, "Text the event carried", prefs.probePayload.toString())
+            if (prefs.probeText >= 0) figure(c4, "Text read", prefs.probeText.toString())
+            if (prefs.probeStage.isNotEmpty()) figure(c4, "How far it got", prefs.probeStage)
+        }
         if (prefs.overlayFailures > 0) {
             figure(c4, "Panels that failed to open", "${prefs.overlayFailures}, last ${fmt(prefs.lastOverlayFailureAt)}")
         }

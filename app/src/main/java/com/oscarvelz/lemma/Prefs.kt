@@ -111,6 +111,20 @@ class Prefs(ctx: Context) {
     var lastExpansionAt: Long get() = sp.getLong("last_expansion", 0); set(v) = sp.edit().putLong("last_expansion", v).apply()
     var lastExpansionApp: String get() = sp.getString("last_expansion_app", "") ?: ""; set(v) = sp.edit().putString("last_expansion_app", v).apply()
     var lastWatchdogAt: Long get() = sp.getLong("last_watchdog", 0); set(v) = sp.edit().putLong("last_watchdog", v).apply()
+
+    // The event probe (1.9.5): what the engine last SAW, written by the
+    // handler and read in Survival. Three bubble cures missed because
+    // the only witness was Oscar's "nothing"; the probe turns his next
+    // test into numbers: did the event arrive, was a field found, did
+    // the field or the event carry text, and how far did it get.
+    var probeAt: Long get() = sp.getLong("probe_at", 0); set(v) = sp.edit().putLong("probe_at", v).apply()
+    var probePkg: String get() = sp.getString("probe_pkg", "") ?: ""; set(v) = sp.edit().putString("probe_pkg", v).apply()
+    var probeType: String get() = sp.getString("probe_type", "") ?: ""; set(v) = sp.edit().putString("probe_type", v).apply()
+    var probeNode: Boolean get() = sp.getBoolean("probe_node", false); set(v) = sp.edit().putBoolean("probe_node", v).apply()
+    var probeEditable: Boolean get() = sp.getBoolean("probe_editable", false); set(v) = sp.edit().putBoolean("probe_editable", v).apply()
+    var probePayload: Int get() = sp.getInt("probe_payload", 0); set(v) = sp.edit().putInt("probe_payload", v).apply()
+    var probeText: Int get() = sp.getInt("probe_text", -1); set(v) = sp.edit().putInt("probe_text", v).apply()
+    var probeStage: String get() = sp.getString("probe_stage", "") ?: ""; set(v) = sp.edit().putString("probe_stage", v).apply()
     var expansionsTotal: Long get() = sp.getLong("expansions_total", 0); set(v) = sp.edit().putLong("expansions_total", v).apply()
 
     /** One expansion, recorded in one write: the three facts can never be

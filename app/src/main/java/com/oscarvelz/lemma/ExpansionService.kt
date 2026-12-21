@@ -222,7 +222,10 @@ class ExpansionService : AccessibilityService() {
         // off, the engine sees nothing and draws nothing.
         if (prefs.enginePaused) { hidePreview(); hidePanel(); pending = null; return }
         if (!prefs.appAllowed(pkg)) { hidePreview(); return }
-        val node = eventEditNode(event) ?: focusedEditNode(pkg) ?: run { hidePreview(); return }
+        val node = eventEditNode(event) ?: focusedEditNode(pkg) ?: run {
+            noteProbe(pkg, event, null, -1)
+            hidePreview(); return
+        }
         // Password fields are out of bounds unless the user opts in: there
         // is nothing to gain by expanding text where a password is typed.
         if (node.isPassword && !prefs.workInPasswords) { hidePreview(); pending = null; return }
@@ -249,6 +252,7 @@ class ExpansionService : AccessibilityService() {
                 sel = (event.fromIndex + event.addedCount).coerceIn(0, text.length)
             }
         }
+        noteProbe(pkg, event, node, text.length)
         curPkg = pkg; curText = text; curSel = sel
 
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
@@ -266,6 +270,29 @@ class ExpansionService : AccessibilityService() {
      * is the field that changed; it is trusted first, and the window
      * search remains as the fallback it always was.
      */
+    private fun probeTypeName(t: Int): String = when (t) {
+        AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> "text changed"
+        AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "window changed"
+        AccessibilityEvent.TYPE_VIEW_CLICKED -> "clicked"
+        AccessibilityEvent.TYPE_VIEW_FOCUSED -> "focused"
+        AccessibilityEvent.TYPE_WINDOWS_CHANGED -> "windows changed"
+        else -> "type $t"
+    }
+
+    /** The probe's handler-level write, throttled to one per second. */
+    private fun noteProbe(pkg: String, event: AccessibilityEvent, node: AccessibilityNodeInfo?, textLen: Int) {
+        val now = System.currentTimeMillis()
+        if (now - prefs.probeAt < 1000) return
+        prefs.probeAt = now
+        prefs.probePkg = pkg
+        prefs.probeType = probeTypeName(event.eventType)
+        prefs.probeNode = node != null
+        prefs.probeEditable = node?.isEditable == true
+        prefs.probePayload = try { event.text?.sumOf { it.length } ?: 0 } catch (_: Exception) { 0 }
+        prefs.probeText = textLen
+        prefs.probeStage = "read"
+    }
+
     private fun eventEditNode(event: AccessibilityEvent): AccessibilityNodeInfo? {
         val src = try { event.source } catch (_: Exception) { null } ?: return null
         if (src.isEditable) {
@@ -354,6 +381,7 @@ class ExpansionService : AccessibilityService() {
             val (word, start) = wordBefore(text, sel - 1)
             if (word.isNotEmpty()) {
                 val p = findShortcut(word)
+                if (p != null) prefs.probeStage = "match: ${p.shortcut}"
                 if (p != null && eff(p.oTrigger, prefs.expandOnTrigger)) {
                     if (p.kind == 1) { showChooser(p, node, start, sel - 1, pkg, trigger); return }
                     if (p.kind == 2) { runAction(node, p, start, sel, start + word.length + 1, pkg); return }
@@ -380,6 +408,7 @@ class ExpansionService : AccessibilityService() {
         if (word.isEmpty()) { hidePreview(); pending = null; return }
         val p = findShortcut(word)
         if (p != null) {
+            prefs.probeStage = "match: ${p.shortcut}"
             if (p.kind == 0 && eff(p.oInstant, prefs.instantDefault)) {
                 expand(node, p, typed = word, start = start, end = sel, trigger = null, pkg = pkg, fieldText = text)
                 return
@@ -445,8 +474,10 @@ class ExpansionService : AccessibilityService() {
         else null
 
         if (tryReplace(node, pkg, newText, newSel, start, end, insertion)) {
+            prefs.probeStage = "expanded"
             noteSuccess(pkg, p.id); showUndoChip(); return
         }
+        prefs.probeStage = "write failed"
         prefs.noteFailure(pkg)
     }
 
@@ -533,14 +564,19 @@ class ExpansionService : AccessibilityService() {
         selArgs.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, selEnd.coerceIn(0, newText.length))
         try { node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs) } catch (_: Exception) {}
         node.refresh()
-        return node.text?.toString() == newText
+        // A node that reports no text cannot be verified by reading:
+        // the action's own answer is the verdict (the mute-node rule,
+        // 1.9.5; without it a web-hosted field failed every write on
+        // paper even when the text had landed).
+        val after = node.text?.toString()
+        return after == newText || (after == null && ok)
     }
 
     /**
      * Run an action's steps over a field state and write the result back
      * once. Clipboard and share steps act as the sequence reaches them.
      */
-    private fun executeSteps(node: AccessibilityNodeInfo, p: Phrase, fieldText: String, init: AState): Boolean {
+    private fun executeSteps(node: AccessibilityNodeInfo, p: Phrase, fieldText: String, init: AState): AState? {
         val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         val fx = object : Actions.Effects {
             override fun readClip(): String = Variables.clipboardText(this@ExpansionService)
@@ -576,9 +612,9 @@ class ExpansionService : AccessibilityService() {
             } else step
             st = Actions.apply(st, s, fx)
         }
-        if (setTextRange(node, st.text, st.selStart, st.selEnd)) return true
+        if (setTextRange(node, st.text, st.selStart, st.selEnd)) return st
         // Degraded road: paste the resulting text over the whole field.
-        return pasteReplace(node, 0, fieldText.length, st.text, st.selEnd, st.text)
+        return if (pasteReplace(node, 0, fieldText.length, st.text, st.selEnd, st.text)) st else null
     }
 
     /** An action typed as a shortcut: remove the shortcut (and its trigger), then run. */
@@ -591,16 +627,27 @@ class ExpansionService : AccessibilityService() {
         val cs = cutStart.coerceIn(0, fieldText.length)
         val ce = cutEnd.coerceIn(cs, fieldText.length)
         val base = fieldText.removeRange(cs, ce)
-        val ok = executeSteps(node, p, fieldText, AState(base, cs, cs))
-        if (ok) {
+        val fin = executeSteps(node, p, fieldText, AState(base, cs, cs))
+        if (fin != null) {
             node.refresh()
-            val after = node.text?.toString() ?: base
+            val after = node.text?.toString() ?: fin.text
+            // Delete undoes an action too, as in Texpand (Oscar,
+            // 2026-12-21). Until 1.9.5 actions were excluded because
+            // the old automatic undo guessed; the strict three-way
+            // proof that replaced it in 1.9.1 is what makes this safe.
+            // The proof needs the cursor the steps actually left: a
+            // point cursor arms it, a standing selection does not.
+            val armSel = if (fin.selStart == fin.selEnd) fin.selEnd else -1
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
-                UndoState(pkg, fieldText, after, undoBeforeSel, System.currentTimeMillis(), afterSel = cs, autoUndo = false)
+                UndoState(pkg, fieldText, after, undoBeforeSel, System.currentTimeMillis(), afterSel = armSel)
             else null
+            prefs.probeStage = "action ran"
             noteSuccess(pkg, p.id)
             showUndoChip()
-        } else prefs.noteFailure(pkg)
+        } else {
+            prefs.probeStage = "action failed"
+            prefs.noteFailure(pkg)
+        }
     }
 
     /** An action tapped in the assistant: run it on the field it came from. */
@@ -622,16 +669,21 @@ class ExpansionService : AccessibilityService() {
         if (sel < 0) { sel = cur.length; selEnd = cur.length }
         sel = sel.coerceIn(0, cur.length)
         selEnd = selEnd.coerceIn(sel, cur.length)
-        val ok = executeSteps(node, p, cur, AState(cur, sel, selEnd))
-        if (ok) {
+        val fin = executeSteps(node, p, cur, AState(cur, sel, selEnd))
+        if (fin != null) {
             node.refresh()
-            val after = node.text?.toString() ?: cur
+            val after = node.text?.toString() ?: fin.text
+            val armSel = if (fin.selStart == fin.selEnd) fin.selEnd else -1
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
-                UndoState(pkg, cur, after, sel, System.currentTimeMillis(), afterSel = sel, autoUndo = false)
+                UndoState(pkg, cur, after, sel, System.currentTimeMillis(), afterSel = armSel)
             else null
+            prefs.probeStage = "action ran"
             noteSuccess(pkg, p.id)
             showUndoChip()
-        } else if (pkg.isNotEmpty()) prefs.noteFailure(pkg)
+        } else if (pkg.isNotEmpty()) {
+            prefs.probeStage = "action failed"
+            prefs.noteFailure(pkg)
+        }
     }
 
     private fun setText(node: AccessibilityNodeInfo, newText: String, newSel: Int): Boolean {
@@ -641,8 +693,10 @@ class ExpansionService : AccessibilityService() {
         if (!ok) return false
         setSelection(node, newSel)
         node.refresh()
+        // The mute-node rule (see setTextRange): no text to read back
+        // means the action's own answer decides.
         val after = node.text?.toString()
-        return after == newText
+        return after == newText || after == null
     }
 
     private fun setSelection(node: AccessibilityNodeInfo, pos: Int) {
@@ -681,7 +735,14 @@ class ExpansionService : AccessibilityService() {
         }, 700)
         if (!pasted) return false
         node.refresh()
-        val after = node.text?.toString() ?: ""
+        val after = node.text?.toString()
+        // A node that reports no text cannot be verified by reading
+        // (the mute-node rule, 1.9.5): the paste action's own answer
+        // is the verdict there.
+        if (after == null) {
+            setSelection(node, newSel)
+            return true
+        }
         // The paste is proven against the field as it should now read,
         // not against the insertion merely being present somewhere in
         // it. Until 1.9.2 the test was "contains the insertion", which
