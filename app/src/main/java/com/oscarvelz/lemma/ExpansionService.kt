@@ -229,12 +229,26 @@ class ExpansionService : AccessibilityService() {
         val bounds = Rect()
         try { node.getBoundsInScreen(bounds) } catch (_: Exception) {}
         if (bounds.width() > 0) lastBounds = bounds
-        val text = node.text?.toString() ?: ""
+        var text = node.text?.toString() ?: ""
         // Some apps report a selection beyond the end of their text. Trusted
         // raw, that index crashed the engine inside this very method while
         // every status screen stayed green. It is coerced once, here, and
         // only the coerced value travels downstream.
-        val sel = node.textSelectionStart.coerceIn(0, text.length)
+        var sel = node.textSelectionStart.coerceIn(0, text.length)
+        if (text.isEmpty() && event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            // A field that cannot speak for itself: inside Beeper's
+            // bubble the node reports no text at all, and every reader
+            // downstream took that silence for an empty field, so
+            // nothing ever matched there (Oscar, 2026-12-21: nothing
+            // worked in the bubble, and Texpand worked). The event
+            // itself carries the text it announces, and the cursor
+            // stands where the announced change ended.
+            val payload = try { event.text?.joinToString("") { it } ?: "" } catch (_: Exception) { "" }
+            if (payload.isNotEmpty()) {
+                text = payload
+                sel = (event.fromIndex + event.addedCount).coerceIn(0, text.length)
+            }
+        }
         curPkg = pkg; curText = text; curSel = sel
 
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
@@ -257,6 +271,17 @@ class ExpansionService : AccessibilityService() {
         if (src.isEditable) {
             try { src.refresh() } catch (_: Exception) {}
             return src
+        }
+        // A text change is its own proof: a node that just changed its
+        // text IS a text field, whatever its flags say. Inside a web
+        // hosted field (Beeper's bubble) the node does not call itself
+        // editable; until 1.9.4 that answer ended the search here.
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            val carries = try { event.text?.any { it.isNotEmpty() } == true } catch (_: Exception) { false }
+            if (carries) {
+                try { src.refresh() } catch (_: Exception) {}
+                return src
+            }
         }
         // The named node is not always the field itself: inside a
         // bubble the event can name a node inside the field, or the
@@ -333,7 +358,7 @@ class ExpansionService : AccessibilityService() {
                     if (p.kind == 1) { showChooser(p, node, start, sel - 1, pkg, trigger); return }
                     if (p.kind == 2) { runAction(node, p, start, sel, start + word.length + 1, pkg); return }
                     if (p.kind == 3) { expandImage(node, p, start, sel, pkg); return }
-                    expand(node, p, typed = word, start = start, end = sel, trigger = trigger, pkg = pkg)
+                    expand(node, p, typed = word, start = start, end = sel, trigger = trigger, pkg = pkg, fieldText = text)
                     return
                 }
                 // Expansion inside a longer word, when allowed.
@@ -344,7 +369,7 @@ class ExpansionService : AccessibilityService() {
                         if (sp.kind != 0) continue
                         if (!eff(sp.oWithinWords, prefs.withinWords)) continue
                         if (!eff(sp.oTrigger, prefs.expandOnTrigger)) continue
-                        expand(node, sp, typed = suffix, start = sel - 1 - len, end = sel, trigger = trigger, pkg = pkg)
+                        expand(node, sp, typed = suffix, start = sel - 1 - len, end = sel, trigger = trigger, pkg = pkg, fieldText = text)
                         return
                     }
                 }
@@ -356,7 +381,7 @@ class ExpansionService : AccessibilityService() {
         val p = findShortcut(word)
         if (p != null) {
             if (p.kind == 0 && eff(p.oInstant, prefs.instantDefault)) {
-                expand(node, p, typed = word, start = start, end = sel, trigger = null, pkg = pkg)
+                expand(node, p, typed = word, start = start, end = sel, trigger = null, pkg = pkg, fieldText = text)
                 return
             }
             if (prefs.previewEnabled) {
@@ -387,7 +412,8 @@ class ExpansionService : AccessibilityService() {
 
     private fun expand(
         node: AccessibilityNodeInfo, p: Phrase, typed: String,
-        start: Int, end: Int, trigger: Char?, pkg: String
+        start: Int, end: Int, trigger: Char?, pkg: String,
+        fieldText: String
     ) {
         hidePreview(); hidePanel()
         var body = p.phrase
@@ -406,8 +432,11 @@ class ExpansionService : AccessibilityService() {
         // from the snapshot the surface was drawn against: between the
         // drawing and the tap the user may have typed on, switched fields
         // or switched apps, and splicing stale offsets into a live field
-        // writes the wrong text into the wrong place.
-        val before = node.text?.toString() ?: return
+        // writes the wrong text into the wrong place. A field that
+        // reports no text at all (the mute bubble field) falls back to
+        // the text the decision was made against in this same event;
+        // until 1.9.4 the null ended the expansion in silence.
+        val before = node.text?.toString() ?: fieldText
         if (start < 0 || end < start || end > before.length) return
         val newText = before.substring(0, start) + insertion + before.substring(end)
         val newSel = start + cursorOffset
@@ -932,7 +961,7 @@ class ExpansionService : AccessibilityService() {
                 1 -> showChooser(p, node, start, sel, pkg)
                 2 -> runAction(node, p, start, sel, start + word.length, pkg)
                 3 -> expandImage(node, p, start, sel, pkg)
-                else -> expand(node, p, word, start, sel, null, pkg)
+                else -> expand(node, p, word, start, sel, null, pkg, text)
             }
         }
         lay.addView(tv)
@@ -1087,7 +1116,7 @@ class ExpansionService : AccessibilityService() {
                 if (p.kind == 1) showChooser(p, node, start, sel, pkg)
                 else if (p.kind == 2) runAction(node, p, start, sel, start + word.length, pkg)
                 else if (p.kind == 3) expandImage(node, p, start, sel, pkg)
-                else expand(node, p, word, start, sel, null, pkg)
+                else expand(node, p, word, start, sel, null, pkg, text)
             }
         }
     }

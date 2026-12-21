@@ -20,6 +20,19 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.4: the bubble, third layer, the one Oscar's own test pointed
+  to: Texpand works in Beeper's bubble and Lemma did not, so the
+  events were arriving all along and the loss was inside Lemma.
+  The bubble's field is web-hosted: its node does not call itself
+  editable and reports no text of its own. Lemma believed both
+  answers and stayed silent. Now a text change is its own proof
+  (the event's source is accepted as the field when the event
+  carries text), the working text falls back to the event's own
+  payload when the node reports none, with the cursor where the
+  announced change ended, and expand() falls back to that same
+  decision text when the node still reports nothing at write time
+  instead of returning in silence. Fields that speak for
+  themselves, the normal road everywhere else, are untouched.
 - 1.9.3: the bubble, second layer, and the Signs of life card.
   1.9.2's event-source trust was not enough on Oscar's phone: the
   service never asked Android for the interactive windows, so a
