@@ -10,8 +10,8 @@ android {
         applicationId = "com.oscarvelz.lemma"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.5.1"
+        versionCode = 8
+        versionName = "1.5.2"
     }
     // One fixed signing key for every build, kept in the repo (debug.p12),
     // so every future version installs as an update over the previous one.

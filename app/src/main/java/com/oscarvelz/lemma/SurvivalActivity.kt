@@ -107,17 +107,22 @@ class SurvivalActivity : Activity() {
 
         val c5 = Ui.card(box)
         Ui.sectionLabel(c5, "The honest limits")
-        Ui.text(
-            c5,
-            "No app can undo a Force Stop: if you force-stop Lemma, open it once to bring it back. " +
-                "If accessibility is switched off in Settings, only you can switch it on again; Lemma can only notice and point here. " +
-                "Some apps use non-standard text fields (Gmail, Google Docs, Word, OneNote, Outlook, Evernote, Samsung Notes, Firefox, Termux): " +
-                "there, expansion can fail, and the assistant is the way in — open it from the notification or the Quick Settings tile and tap the phrase.",
-            13f, Ui.MUTED
+        limitRow(c5, "Force Stop", "No app can undo it. Open Lemma once and it comes back.")
+        limitRow(c5, "Accessibility switched off", "Only you can switch it on again. Lemma can notice, and point here.")
+        limitRow(
+            c5, "Non-standard fields",
+            "Gmail, Docs, Word, OneNote, Outlook, Evernote, Samsung Notes, Firefox, Termux. Expansion can fail there; the assistant is the way in."
         )
         if (Build.VERSION.SDK_INT >= 31) {
-            Ui.text(c5, "Android version: ${Build.VERSION.RELEASE}", 12f, Ui.MUTED)
+            Ui.valueRow(c5, "Android version", Build.VERSION.RELEASE ?: "")
         }
+    }
+
+    /** One limit per row: a short name, one short line. Saying much with little. */
+    private fun limitRow(parent: LinearLayout, title: String, line: String) {
+        val rowLay = Ui.rowCard(parent)
+        Ui.text(rowLay, title, 14f, Ui.TEXT, bold = true)
+        Ui.text(rowLay, line, 13f, Ui.MUTED)
     }
 
     private fun appLabel(pkg: String): String {

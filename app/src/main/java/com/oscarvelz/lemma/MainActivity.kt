@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var listBox: LinearLayout
     private var phrasesLabel: android.widget.TextView? = null
+    private var headerCard: LinearLayout? = null
     private var query: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,60 +38,19 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Ui.ensureTheme(this)
+        renderHeader()
         refreshList()
     }
 
     private fun buildUi() {
         val root = Ui.root(this)
 
-        // Header: the medallion, the name, and one status line. When the
-        // engine is off the whole card is the door to Survival, and its
-        // border says so; when it is on, the card is not a dead button.
-        val header = Ui.card(root)
-        val alive = prefs.serviceAlive && Persistence.accessibilityEnabled(this)
-        val headRow = LinearLayout(this)
-        headRow.orientation = LinearLayout.HORIZONTAL
-        headRow.gravity = android.view.Gravity.CENTER_VERTICAL
-        val icon = android.widget.ImageView(this)
-        try { icon.setImageResource(R.mipmap.ic_launcher_foreground) } catch (_: Exception) {}
-        val ilp = LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48))
-        ilp.rightMargin = Ui.dp(this, 14)
-        headRow.addView(icon, ilp)
-        val headText = LinearLayout(this)
-        headText.orientation = LinearLayout.VERTICAL
-        val name = android.widget.TextView(this)
-        name.text = "Lemma"
-        name.textSize = 24f
-        name.setTextColor(Ui.GOLD)
-        name.setTypeface(name.typeface, android.graphics.Typeface.BOLD)
-        headText.addView(name)
-        val statusLine = LinearLayout(this)
-        statusLine.orientation = LinearLayout.HORIZONTAL
-        statusLine.gravity = android.view.Gravity.CENTER_VERTICAL
-        val dot = View(this)
-        val dd = android.graphics.drawable.GradientDrawable()
-        dd.shape = android.graphics.drawable.GradientDrawable.OVAL
-        dd.setColor(if (alive) Ui.GREEN else Ui.RED)
-        dot.background = dd
-        val dlp = LinearLayout.LayoutParams(Ui.dp(this, 9), Ui.dp(this, 9))
-        dlp.rightMargin = Ui.dp(this, 8)
-        statusLine.addView(dot, dlp)
-        val st = android.widget.TextView(this)
-        st.text = if (alive) "Engine on" else "Engine off — tap to repair"
-        st.textSize = 13f
-        st.setTextColor(Ui.MUTED)
-        statusLine.addView(st)
-        headText.addView(statusLine)
-        headRow.addView(headText)
-        header.addView(headRow)
-        if (!alive) {
-            val hb = android.graphics.drawable.GradientDrawable()
-            hb.setColor(Ui.CARD)
-            hb.cornerRadius = Ui.dp(this, 16).toFloat()
-            hb.setStroke(1, android.graphics.Color.argb(115, android.graphics.Color.red(Ui.RED), android.graphics.Color.green(Ui.RED), android.graphics.Color.blue(Ui.RED)))
-            header.background = hb
-            header.setOnClickListener { startActivity(Intent(this, SurvivalActivity::class.java)) }
-        }
+        // Header: the medallion, the name, and one status line. It is
+        // rendered by renderHeader() and re-rendered on every resume, so
+        // the state it shows is the live one, never a photograph taken
+        // when the screen was built.
+        headerCard = Ui.card(root)
+        renderHeader()
 
         // Library: one filled action, two creation paths, then quiet rows.
         val actions = Ui.card(root)
@@ -165,6 +125,65 @@ class MainActivity : Activity() {
                 db.save(cp)
             }
             prefs.seededActions = true
+        }
+    }
+
+    /**
+     * The header, drawn from the same live checks Survival uses. When the
+     * engine is off the whole card is the door to Survival, and its border
+     * says so; when it is on, the card is not a dead button.
+     */
+    private fun renderHeader() {
+        val header = headerCard ?: return
+        header.removeAllViews()
+        val alive = prefs.serviceAlive && Persistence.accessibilityEnabled(this)
+        val headRow = LinearLayout(this)
+        headRow.orientation = LinearLayout.HORIZONTAL
+        headRow.gravity = android.view.Gravity.CENTER_VERTICAL
+        val icon = android.widget.ImageView(this)
+        try { icon.setImageResource(R.mipmap.ic_launcher_foreground) } catch (_: Exception) {}
+        val ilp = LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48))
+        ilp.rightMargin = Ui.dp(this, 14)
+        headRow.addView(icon, ilp)
+        val headText = LinearLayout(this)
+        headText.orientation = LinearLayout.VERTICAL
+        val name = android.widget.TextView(this)
+        name.text = "Lemma"
+        name.textSize = 24f
+        name.setTextColor(Ui.GOLD)
+        name.setTypeface(name.typeface, android.graphics.Typeface.BOLD)
+        headText.addView(name)
+        val statusLine = LinearLayout(this)
+        statusLine.orientation = LinearLayout.HORIZONTAL
+        statusLine.gravity = android.view.Gravity.CENTER_VERTICAL
+        val dot = View(this)
+        val dd = android.graphics.drawable.GradientDrawable()
+        dd.shape = android.graphics.drawable.GradientDrawable.OVAL
+        dd.setColor(if (alive) Ui.GREEN else Ui.RED)
+        dot.background = dd
+        val dlp = LinearLayout.LayoutParams(Ui.dp(this, 9), Ui.dp(this, 9))
+        dlp.rightMargin = Ui.dp(this, 8)
+        statusLine.addView(dot, dlp)
+        val st = android.widget.TextView(this)
+        st.text = if (alive) "Engine on" else "Engine off — tap to repair"
+        st.textSize = 13f
+        st.setTextColor(Ui.MUTED)
+        statusLine.addView(st)
+        headText.addView(statusLine)
+        headRow.addView(headText)
+        header.addView(headRow)
+        val hb = android.graphics.drawable.GradientDrawable()
+        hb.setColor(Ui.CARD)
+        hb.cornerRadius = Ui.dp(this, 16).toFloat()
+        if (alive) {
+            hb.setStroke(1, Ui.STROKE)
+            header.background = hb
+            header.setOnClickListener(null)
+            header.isClickable = false
+        } else {
+            hb.setStroke(1, android.graphics.Color.argb(115, android.graphics.Color.red(Ui.RED), android.graphics.Color.green(Ui.RED), android.graphics.Color.blue(Ui.RED)))
+            header.background = hb
+            header.setOnClickListener { startActivity(Intent(this, SurvivalActivity::class.java)) }
         }
     }
 

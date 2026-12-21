@@ -20,6 +20,12 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.5.2: two cures from the phone. The Home header no longer photographs
+  the engine's state when the screen is built: it re-renders on every
+  resume from the same live checks Survival uses, so the two surfaces
+  can never again disagree (Home said "off" while Survival, checking
+  live, said on and connected). And Survival's honest limits stop being
+  a wall of text: one limit per row, a short name and one short line.
 - 1.5.1: cure for the assistant's flicker. A manifest receiver whose job
   was to relay the "show assistant" broadcast re-sent that same broadcast
   every time it arrived, so one tap on any assistant door (tile,
