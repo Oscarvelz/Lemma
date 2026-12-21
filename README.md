@@ -20,6 +20,18 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.8.0: the tab bar, designed. Oscar's verdict on 1.7.0 was that the
+  bar was function without form, and that creation did not belong to
+  the shelves. Two specialist briefs (composition, icon family) later:
+  the bar is a plinth, SUNKEN and full width under a hairline, radius
+  zero, with four engraved-line icons drawn as vectors (phrase card,
+  picture frame, double chevron, clipboard) over 11sp labels; the
+  active cell is an inlaid keycap in tint with its 45% border, and the
+  active Actions chevron fills. The global Create card is gone: each
+  shelf opens with its own filled creation door (New phrase, New
+  image, New action) between setup and library, stepping down to tint
+  while setup owns the filled treatment; the Clipboard shelf's door is
+  its tinted save-a-copy row, first in the shelf.
 - 1.7.0: the organization Oscar asked for after living with the
   imported book. Home carries the original app's bottom tabs, pinned so
   they never scroll away: Phrases, Images, Actions, Clipboard (the

@@ -29,11 +29,12 @@ class MainActivity : Activity() {
     private var query: String = ""
     private var captionView: android.widget.TextView? = null
     private var chipsBox: LinearLayout? = null
+    private var createBox: LinearLayout? = null
 
     // The bottom tabs, as in the original app: the essentials below, one
     // ficha per kind. 0 phrases and lists, 1 images, 2 actions, 3 clipboard.
     private var tab: Int = 0
-    private var tabLabels: List<android.widget.TextView> = emptyList()
+    private var tabCells: List<LinearLayout> = emptyList()
     private var categoryFilter: String? = null
     private var shownCount: Int = PAGE
 
@@ -71,10 +72,36 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
-        // The pinned screen gives Home what the original app has: the
-        // content scrolls, and the essential tabs stay at the bottom.
-        val screen = Ui.pinnedScreen(this)
-        val root = screen.column
+        // Home's shell, built for the tab bar the design brief settled:
+        // the content scrolls, and under a full-width hairline sits the
+        // plinth, a SUNKEN base the width of the screen, radius zero,
+        // carrying the four tabs. It is architecture, not a card.
+        val outer = LinearLayout(this)
+        outer.orientation = LinearLayout.VERTICAL
+        outer.setBackgroundColor(Ui.BG)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setPadding(Ui.dp(this, 16), Ui.dp(this, 20), Ui.dp(this, 16), Ui.dp(this, 20))
+        val scroll = android.widget.ScrollView(this)
+        scroll.setBackgroundColor(Ui.BG)
+        scroll.addView(root)
+        outer.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        val hairline = View(this)
+        hairline.setBackgroundColor(Ui.STROKE)
+        outer.addView(hairline, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 1)))
+        val barBox = LinearLayout(this)
+        barBox.orientation = LinearLayout.HORIZONTAL
+        barBox.setBackgroundColor(Ui.SUNKEN)
+        barBox.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8))
+        barBox.setOnApplyWindowInsetsListener { v, insets ->
+            v.setPadding(
+                Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12),
+                Ui.dp(this, 8) + insets.systemWindowInsetBottom
+            )
+            insets
+        }
+        outer.addView(barBox)
+        setContentView(outer)
 
         // Header: the medallion, the name, and one status line. It is
         // rendered by renderHeader() and re-rendered on every resume, so
@@ -89,51 +116,14 @@ class MainActivity : Activity() {
         setupCard = Ui.card(root)
         renderSetup()
 
-        // Create: the making of new things, one territory.
-        val create = Ui.card(root)
-        Ui.sectionLabel(create, "Create")
-        Ui.button(create, "New phrase") { startActivity(Intent(this, PhraseEditActivity::class.java)) }
-        val tier2 = Ui.rowOfTwo(create)
-        val leftCell = LinearLayout(this)
-        leftCell.orientation = LinearLayout.VERTICAL
-        leftCell.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        (leftCell.layoutParams as LinearLayout.LayoutParams).rightMargin = Ui.dp(this, 8)
-        tier2.addView(leftCell)
-        val rightCell = LinearLayout(this)
-        rightCell.orientation = LinearLayout.VERTICAL
-        rightCell.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        tier2.addView(rightCell)
-        Ui.ghostButton(leftCell, "New action") { startActivity(Intent(this, ActionEditActivity::class.java)) }
-        Ui.ghostButton(rightCell, "New image") { startActivity(Intent(this, ImageEditActivity::class.java)) }
-        Ui.navRow(create, "New phrase from the clipboard") {
-            val clip = Variables.clipboardText(this)
-            if (clip.isBlank()) {
-                Toast.makeText(this, "The clipboard is empty. Copy some text first.", Toast.LENGTH_LONG).show()
-            } else {
-                val i = Intent(this, PhraseEditActivity::class.java)
-                i.putExtra("prefill_phrase", clip)
-                startActivity(i)
-            }
-        }
-
-        // Doors and data: where the app takes you, and where its book moves.
-        val doors = Ui.card(root)
-        Ui.sectionLabel(doors, "Doors and data")
-        Ui.navRow(doors, "Open the assistant") {
-            // A door into a dead engine used to fail in total silence. When
-            // the engine is off, the door leads to the repair screen.
-            if (EngineState.engineOn(this)) CompanionService.showAssistant(this)
-            else startActivity(Intent(this, SurvivalActivity::class.java))
-        }
-        Ui.navRow(doors, "Survival — keep the engine alive") { startActivity(Intent(this, SurvivalActivity::class.java)) }
-        Ui.navRow(doors, "Import or restore") { pickImport() }
-        Ui.navRow(doors, "Export") {
-            Ui.choose(
-                this, "Export",
-                listOf("CSV (phrases only)", "Full backup (everything)")
-            ) { which -> pickExport(csv = which == 0) }
-        }
-        Ui.navRow(doors, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        // The open shelf's creation door lives here, between setup and
+        // the library. renderCreate() draws it for the shelf in front:
+        // creation belongs to the shelf, never to a global card.
+        createBox = LinearLayout(this)
+        createBox?.orientation = LinearLayout.VERTICAL
+        val createLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        createLp.bottomMargin = Ui.dp(this, 12)
+        root.addView(createBox, createLp)
 
         // Your phrases: the search lives inside the card, and so do the rows.
         val searchCard = Ui.card(root)
@@ -158,6 +148,27 @@ class MainActivity : Activity() {
         listBox.orientation = LinearLayout.VERTICAL
         searchCard.addView(listBox)
 
+        // Doors and data: where the app takes you, and where its book
+        // moves. It sits under the library: the shelf is the hero of
+        // this screen, the doors are its servants.
+        val doors = Ui.card(root)
+        Ui.sectionLabel(doors, "Doors and data")
+        Ui.navRow(doors, "Open the assistant") {
+            // A door into a dead engine used to fail in total silence. When
+            // the engine is off, the door leads to the repair screen.
+            if (EngineState.engineOn(this)) CompanionService.showAssistant(this)
+            else startActivity(Intent(this, SurvivalActivity::class.java))
+        }
+        Ui.navRow(doors, "Survival — keep the engine alive") { startActivity(Intent(this, SurvivalActivity::class.java)) }
+        Ui.navRow(doors, "Import or restore") { pickImport() }
+        Ui.navRow(doors, "Export") {
+            Ui.choose(
+                this, "Export",
+                listOf("CSV (phrases only)", "Full backup (everything)")
+            ) { which -> pickExport(csv = which == 0) }
+        }
+        Ui.navRow(doors, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
+
         // First run of 1.4: two example actions so the new kind can be tried
         // the minute it lands. sel3 selects the last three words; cp3 selects
         // and copies them.
@@ -179,42 +190,86 @@ class MainActivity : Activity() {
             prefs.seededActions = true
         }
 
-        // The bottom tabs: Phrases, Images, Actions, Clipboard. They live
-        // in the pinned bar, so they never scroll away.
-        val tabRow = LinearLayout(this)
-        tabRow.orientation = LinearLayout.HORIZONTAL
-        val labels = ArrayList<android.widget.TextView>()
-        for ((i, name) in listOf("Phrases", "Images", "Actions", "Clipboard").withIndex()) {
-            val tv = android.widget.TextView(this)
-            tv.text = name
-            tv.textSize = 13f
-            tv.gravity = android.view.Gravity.CENTER
-            tv.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9))
-            tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            tv.setOnClickListener {
+        // The tab cells: an engraved-line icon over its label, centered,
+        // in the plinth. renderTabs() dresses the active one as a keycap.
+        val tabIcons = listOf(
+            R.drawable.ic_tab_phrases, R.drawable.ic_tab_images,
+            R.drawable.ic_tab_actions, R.drawable.ic_tab_clipboard
+        )
+        val tabNames = listOf("Phrases", "Images", "Actions", "Clipboard")
+        val cells = ArrayList<LinearLayout>()
+        for (i in tabNames.indices) {
+            val cell = LinearLayout(this)
+            cell.orientation = LinearLayout.VERTICAL
+            cell.gravity = android.view.Gravity.CENTER
+            val clp = LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1f)
+            clp.leftMargin = Ui.dp(this, 2)
+            clp.rightMargin = Ui.dp(this, 2)
+            cell.layoutParams = clp
+            cell.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 5))
+            cell.contentDescription = "${tabNames[i]} tab"
+            val icon = android.widget.ImageView(this)
+            icon.setImageResource(tabIcons[i])
+            cell.addView(icon, LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)))
+            val label = android.widget.TextView(this)
+            label.text = tabNames[i]
+            label.textSize = 11f
+            label.gravity = android.view.Gravity.CENTER
+            val llp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            llp.topMargin = Ui.dp(this, 3)
+            cell.addView(label, llp)
+            cell.setOnClickListener {
                 if (tab != i) {
                     tab = i
                     shownCount = PAGE
                     refreshList()
                 }
             }
-            labels.add(tv)
-            tabRow.addView(tv)
+            cells.add(cell)
+            barBox.addView(cell)
         }
-        tabLabels = labels
-        screen.bar.addView(tabRow)
+        tabCells = cells
     }
 
     private fun renderTabs() {
-        for ((i, tv) in tabLabels.withIndex()) {
+        val tint20 = android.graphics.Color.argb(
+            51,
+            android.graphics.Color.red(Ui.GOLD),
+            android.graphics.Color.green(Ui.GOLD),
+            android.graphics.Color.blue(Ui.GOLD)
+        )
+        for ((i, cell) in tabCells.withIndex()) {
             val active = i == tab
-            tv.setTextColor(if (active) Ui.GOLD else Ui.MUTED)
-            tv.setTypeface(tv.typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-            val bg = android.graphics.drawable.GradientDrawable()
-            bg.setColor(if (active) Ui.GOLD_TINT else android.graphics.Color.TRANSPARENT)
-            bg.cornerRadius = Ui.dp(this, 10).toFloat()
-            if (active) bg.setStroke(1, Ui.borderOf(Ui.GOLD))
-            tv.background = bg
+            val icon = cell.getChildAt(0) as android.widget.ImageView
+            val label = cell.getChildAt(1) as android.widget.TextView
+            // The active Actions cell carries the filled front chevron.
+            if (i == 2) {
+                icon.setImageResource(if (active) R.drawable.ic_tab_actions_active else R.drawable.ic_tab_actions)
+            }
+            icon.setColorFilter(
+                if (active) Ui.GOLD else Ui.MUTED,
+                android.graphics.PorterDuff.Mode.SRC_IN
+            )
+            label.setTextColor(if (active) Ui.GOLD else Ui.MUTED)
+            label.setTypeface(label.typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            cell.isSelected = active
+            fun cellBg(color: Int, withBorder: Boolean): android.graphics.drawable.GradientDrawable {
+                val d = android.graphics.drawable.GradientDrawable()
+                d.setColor(color)
+                d.cornerRadius = Ui.dp(this, 12).toFloat()
+                if (withBorder) d.setStroke(1, Ui.borderOf(Ui.GOLD))
+                return d
+            }
+            val states = android.graphics.drawable.StateListDrawable()
+            states.addState(
+                intArrayOf(android.R.attr.state_pressed),
+                if (active) cellBg(tint20, true) else cellBg(Ui.CARD, false)
+            )
+            states.addState(
+                intArrayOf(),
+                if (active) cellBg(Ui.GOLD_TINT, true) else cellBg(android.graphics.Color.TRANSPARENT, false)
+            )
+            cell.background = states
         }
         // Search and the editing caption belong to the library tabs; the
         // clipboard tab carries its own instructions.
@@ -224,6 +279,59 @@ class MainActivity : Activity() {
             "Tap a row to edit it. Hold it to delete it."
         } else {
             "Tap a copy to put it back on the clipboard. Hold a saved copy to delete it."
+        }
+    }
+
+    /**
+     * The open shelf's creation door: one filled primary action, drawn
+     * for the shelf in front. While setup is incomplete its repair owns
+     * the filled treatment, and the door steps down to tint, so the
+     * screen never carries two filled gold actions at once.
+     */
+    private fun renderCreate() {
+        val box = createBox ?: return
+        box.removeAllViews()
+        if (tab == 3) {
+            box.visibility = View.GONE
+            return
+        }
+        box.visibility = View.VISIBLE
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val setupDone = Persistence.accessibilityEnabled(this) &&
+            pm.isIgnoringBatteryOptimizations(packageName)
+        val label = when (tab) {
+            1 -> "New image"
+            2 -> "New action"
+            else -> "New phrase"
+        }
+        val target = when (tab) {
+            1 -> ImageEditActivity::class.java
+            2 -> ActionEditActivity::class.java
+            else -> PhraseEditActivity::class.java
+        }
+        val door = if (setupDone) {
+            Ui.button(box, label) { startActivity(Intent(this, target)) }
+        } else {
+            Ui.ghostButton(box, label) { startActivity(Intent(this, target)) }
+        }
+        door.setTypeface(door.typeface, android.graphics.Typeface.BOLD)
+        val plus = resources.getDrawable(R.drawable.ic_plus, theme)
+        plus.setTint(if (setupDone) Ui.ON_ACCENT else Ui.GOLD)
+        val plusSize = Ui.dp(this, 18)
+        plus.setBounds(0, 0, plusSize, plusSize)
+        door.setCompoundDrawables(plus, null, null, null)
+        door.compoundDrawablePadding = Ui.dp(this, 8)
+        if (tab == 0) {
+            Ui.navRow(box, "New phrase from the clipboard") {
+                val clip = Variables.clipboardText(this)
+                if (clip.isBlank()) {
+                    Toast.makeText(this, "The clipboard is empty. Copy some text first.", Toast.LENGTH_LONG).show()
+                } else {
+                    val i = Intent(this, PhraseEditActivity::class.java)
+                    i.putExtra("prefill_phrase", clip)
+                    startActivity(i)
+                }
+            }
         }
     }
 
@@ -329,6 +437,7 @@ class MainActivity : Activity() {
         if (!::listBox.isInitialized) return
         listBox.removeAllViews()
         renderTabs()
+        renderCreate()
         if (tab == 3) {
             renderClipboard()
             return
@@ -603,6 +712,28 @@ class MainActivity : Activity() {
         val copies = prefs.clipHistory()
         phrasesLabel?.text = "CLIPBOARD · ${copies.size}"
         val now = Variables.clipboardText(this)
+        if (now.isNotBlank() && copies.none { it == now }) {
+            // This shelf's own door, first in the shelf: capture, not
+            // creation, so it wears tint, not the filled treatment.
+            val saveRow = Ui.rowCard(listBox)
+            saveRow.gravity = android.view.Gravity.CENTER
+            saveRow.minimumHeight = Ui.dp(this, 48)
+            val sb = android.graphics.drawable.GradientDrawable()
+            sb.setColor(Ui.GOLD_TINT)
+            sb.cornerRadius = Ui.dp(this, 12).toFloat()
+            sb.setStroke(1, Ui.borderOf(Ui.GOLD))
+            saveRow.background = sb
+            val st = android.widget.TextView(this)
+            st.text = "Save the current clipboard as a copy"
+            st.textSize = 15f
+            st.setTextColor(Ui.GOLD)
+            saveRow.addView(st)
+            Ui.pressable(saveRow)
+            saveRow.setOnClickListener {
+                prefs.addClip(now)
+                refreshList()
+            }
+        }
         if (now.isNotBlank()) {
             val c = Ui.rowCard(listBox)
             val head = Ui.text(c, "On the clipboard now", 12f, Ui.GOLD)
@@ -610,12 +741,6 @@ class MainActivity : Activity() {
             val body = Ui.text(c, now, 14f, Ui.TEXT)
             body.maxLines = 2
             body.ellipsize = android.text.TextUtils.TruncateAt.END
-            if (copies.none { it == now }) {
-                Ui.navRow(listBox, "Save the current clipboard as a copy") {
-                    prefs.addClip(now)
-                    refreshList()
-                }
-            }
         }
         if (copies.isEmpty()) {
             Ui.text(listBox, "No saved copies yet. Copies saved from the assistant land here.", 14f, Ui.MUTED)
