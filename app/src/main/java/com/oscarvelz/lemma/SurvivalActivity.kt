@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.LinearLayout
+import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,71 +39,115 @@ class SurvivalActivity : Activity() {
     private fun fmt(ts: Long): String =
         if (ts == 0L) "never" else SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(ts))
 
+    /**
+     * A status sentence: the prose wears the text color, and the state is
+     * carried by one short colored word at its head. Until 1.6 whole
+     * sentences were painted full green or red, and when every line is
+     * the state color, no line is.
+     */
+    private fun stateLine(parent: LinearLayout, word: String, ok: Boolean, rest: String) {
+        val rowLay = LinearLayout(this)
+        rowLay.orientation = LinearLayout.HORIZONTAL
+        val w = TextView(this)
+        w.text = word
+        w.textSize = 14f
+        w.setTextColor(if (ok) Ui.GREEN else Ui.RED)
+        w.setTypeface(w.typeface, android.graphics.Typeface.BOLD)
+        rowLay.addView(w)
+        val r = TextView(this)
+        r.text = rest
+        r.textSize = 14f
+        r.setTextColor(Ui.TEXT)
+        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        lp.leftMargin = Ui.dp(this, 6)
+        rowLay.addView(r, lp)
+        parent.addView(rowLay)
+    }
+
     private fun render() {
         // Rebuild only the status cards (children after the subtitle).
         while (box.childCount > 2) box.removeViewAt(2)
 
         val a11yEnabled = Persistence.accessibilityEnabled(this)
+        val connected = EngineState.connected
         val c1 = Ui.card(box)
         Ui.statusTitle(c1, "Accessibility", a11yEnabled)
-        Ui.text(
-            c1,
-            if (a11yEnabled) "On. Lemma can watch your typing." else "Off. Without this, nothing can expand.",
-            14f, if (a11yEnabled) Ui.GREEN else Ui.RED
-        )
-        if (!a11yEnabled) Ui.button(c1, "Open accessibility settings") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        if (a11yEnabled) {
+            stateLine(c1, "On.", true, "The switch is on in Settings.")
+        } else {
+            stateLine(c1, "Off.", false, "Without this, nothing can expand.")
+            Ui.button(c1, "Open accessibility settings") {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         }
 
         val c2 = Ui.card(box)
-        Ui.statusTitle(c2, "Engine connection", prefs.serviceAlive)
-        Ui.text(
-            c2,
-            if (prefs.serviceAlive) "Connected since ${fmt(prefs.serviceConnectedAt)}."
-            else "Not connected. If accessibility is on, toggle it off and on once.",
-            14f, if (prefs.serviceAlive) Ui.GREEN else Ui.RED
-        )
+        Ui.statusTitle(c2, "Engine connection", connected)
+        when {
+            connected -> stateLine(c2, "Connected.", true, "Since ${fmt(prefs.serviceConnectedAt)}.")
+            a11yEnabled -> stateLine(
+                c2, "Not connected.", false,
+                "The switch is on, but the engine is not bound. Toggle accessibility off and on once."
+            )
+            else -> stateLine(c2, "Not connected.", false, "Turn accessibility on first.")
+        }
 
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         val unrestricted = pm.isIgnoringBatteryOptimizations(packageName)
         val c3 = Ui.card(box)
         Ui.statusTitle(c3, "Battery", unrestricted)
-        Ui.text(
-            c3,
-            if (unrestricted) "Unrestricted. The phone will not put Lemma to sleep."
-            else "Restricted. This is the usual reason expansion apps die after a while.",
-            14f, if (unrestricted) Ui.GREEN else Ui.RED
-        )
-        if (!unrestricted) Ui.button(c3, "Ask for unrestricted battery") {
-            val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-            i.data = Uri.parse("package:$packageName")
-            startActivity(i)
-        }
-        Ui.ghostButton(c3, "Open battery settings for Lemma") {
-            val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-            i.data = Uri.parse("package:$packageName")
-            startActivity(i)
+        if (unrestricted) {
+            stateLine(c3, "Unrestricted.", true, "The phone will not put Lemma to sleep.")
+            // Nothing is broken here, so the door is a quiet row, not the
+            // loudest element on the screen.
+            Ui.navRow(c3, "Open battery settings for Lemma") {
+                val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                i.data = Uri.parse("package:$packageName")
+                startActivity(i)
+            }
+        } else {
+            stateLine(c3, "Restricted.", false, "This is the usual reason expansion apps die after a while.")
+            Ui.button(c3, "Ask for unrestricted battery") {
+                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                i.data = Uri.parse("package:$packageName")
+                startActivity(i)
+            }
+            Ui.ghostButton(c3, "Open battery settings for Lemma") {
+                val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                i.data = Uri.parse("package:$packageName")
+                startActivity(i)
+            }
         }
 
         val c4 = Ui.card(box)
         Ui.sectionLabel(c4, "Signs of life")
-        Ui.valueRow(c4, "Last expansion", fmt(prefs.lastExpansionAt))
-        if (prefs.lastExpansionApp.isNotEmpty()) Ui.valueRow(c4, "Last expansion app", appLabel(prefs.lastExpansionApp))
-        Ui.valueRow(c4, "Expansions in total", prefs.expansionsTotal.toString())
-        Ui.valueRow(c4, "Last watchdog check", fmt(prefs.lastWatchdogAt))
+        figure(c4, "Last expansion", fmt(prefs.lastExpansionAt))
+        if (prefs.lastExpansionApp.isNotEmpty()) figure(c4, "Last expansion app", appLabel(prefs.lastExpansionApp))
+        figure(c4, "Expansions in total", prefs.expansionsTotal.toString())
+        figure(c4, "Last automatic check", fmt(prefs.lastWatchdogAt))
+        if (prefs.overlayFailures > 0) {
+            figure(c4, "Panels that failed to open", "${prefs.overlayFailures}, last ${fmt(prefs.lastOverlayFailureAt)}")
+        }
+        if (prefs.restartFailures > 0) {
+            figure(c4, "Restarts the phone refused", prefs.restartFailures.toString())
+        }
         val fails = prefs.failures()
         if (fails.isNotEmpty()) {
-            Ui.text(c4, "Apps where expansion has failed:", 14f, Ui.RED, bold = true)
+            Ui.text(c4, "Apps where expansion has failed:", 14f, Ui.TEXT, bold = true)
             for ((pkg, n) in fails.take(6)) {
                 val at = prefs.failureAt(pkg)
-                Ui.text(c4, "· ${appLabel(pkg)} — $n times${if (at > 0) ", last ${fmt(at)}" else ""}", 13f, Ui.MUTED)
+                val rowLay = Ui.rowCard(c4)
+                Ui.text(rowLay, "${appLabel(pkg)} — $n times${if (at > 0) ", last ${fmt(at)}" else ""}", 13f, Ui.MUTED)
             }
             Ui.ghostButton(c4, "Clear the failure list") { prefs.clearFailures(); render() }
         }
         val pasteFirst = prefs.pasteFirstApps()
         if (pasteFirst.isNotEmpty()) {
-            Ui.text(c4, "Learned: in these apps Lemma pastes first, because typing the text in did not land:", 14f, Ui.GOLD, bold = true)
-            for (pkg in pasteFirst.take(6)) Ui.text(c4, "· ${appLabel(pkg)}", 13f, Ui.MUTED)
+            Ui.text(c4, "In these apps Lemma pastes the text, because typing it in did not work there:", 14f, Ui.TEXT, bold = true)
+            for (pkg in pasteFirst.take(6)) {
+                val rowLay = Ui.rowCard(c4)
+                Ui.text(rowLay, appLabel(pkg), 13f, Ui.MUTED)
+            }
         }
 
         val c5 = Ui.card(box)
@@ -116,6 +161,12 @@ class SurvivalActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 31) {
             Ui.valueRow(c5, "Android version", Build.VERSION.RELEASE ?: "")
         }
+    }
+
+    /** One figure per row-card: label left, the number right. */
+    private fun figure(parent: LinearLayout, label: String, value: String) {
+        val rowLay = Ui.rowCard(parent)
+        Ui.valueRow(rowLay, label, value)
     }
 
     /** One limit per row: a short name, one short line. Saying much with little. */

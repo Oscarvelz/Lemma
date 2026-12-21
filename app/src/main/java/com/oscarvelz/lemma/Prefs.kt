@@ -31,6 +31,9 @@ class Prefs(ctx: Context) {
     // One-time seed of the two example actions (1.4).
     var seededActions: Boolean get() = sp.getBoolean("seeded_actions", false); set(v) = put("seeded_actions", v)
 
+    // The notification permission is asked once, on Home, not nagged.
+    var askedNotifPermission: Boolean get() = sp.getBoolean("asked_notif", false); set(v) = put("asked_notif", v)
+
     // Appearance: the chosen theme (see Themes). 0 = Obsidian Gold.
     var themeId: Int get() = sp.getInt("theme_id", 0); set(v) = sp.edit().putInt("theme_id", v).apply()
 
@@ -69,6 +72,16 @@ class Prefs(ctx: Context) {
         sp.edit().putString("clip_history", arr.toString()).apply()
     }
 
+    /** Saved copies have a lifecycle: one can be removed, and all can go. */
+    fun removeClip(text: String) {
+        val list = clipHistory().filter { it != text }
+        val arr = org.json.JSONArray()
+        list.forEach { arr.put(it) }
+        sp.edit().putString("clip_history", arr.toString()).apply()
+    }
+
+    fun clearClips() = sp.edit().remove("clip_history").apply()
+
     // App filter: mode 0 = blacklist (work everywhere except), 1 = whitelist (work only in).
     var filterMode: Int get() = sp.getInt("filter_mode", 0); set(v) = sp.edit().putInt("filter_mode", v).apply()
     var filterApps: Set<String>
@@ -81,13 +94,44 @@ class Prefs(ctx: Context) {
         return if (filterMode == 0) !listed else listed
     }
 
-    // Survival state.
+    // Survival state. Whether the engine is connected is NOT stored here:
+    // it lives in EngineState, in process memory, because a persisted flag
+    // outlives the process and certifies a corpse. What is stored here is
+    // display data (when it last connected) and counters.
     var serviceConnectedAt: Long get() = sp.getLong("svc_connected_at", 0); set(v) = sp.edit().putLong("svc_connected_at", v).apply()
-    var serviceAlive: Boolean get() = sp.getBoolean("svc_alive", false); set(v) = put("svc_alive", v)
     var lastExpansionAt: Long get() = sp.getLong("last_expansion", 0); set(v) = sp.edit().putLong("last_expansion", v).apply()
     var lastExpansionApp: String get() = sp.getString("last_expansion_app", "") ?: ""; set(v) = sp.edit().putString("last_expansion_app", v).apply()
     var lastWatchdogAt: Long get() = sp.getLong("last_watchdog", 0); set(v) = sp.edit().putLong("last_watchdog", v).apply()
     var expansionsTotal: Long get() = sp.getLong("expansions_total", 0); set(v) = sp.edit().putLong("expansions_total", v).apply()
+
+    /** One expansion, recorded in one write: the three facts can never be
+     *  caught half-updated by a process death between separate writes. */
+    fun noteExpansion(pkg: String) {
+        sp.edit()
+            .putLong("last_expansion", System.currentTimeMillis())
+            .putString("last_expansion_app", pkg)
+            .putLong("expansions_total", expansionsTotal + 1)
+            .apply()
+    }
+
+    // Failures the status screens must be able to confess: a floating panel
+    // that could not be shown, a restart the platform refused. Until 1.6
+    // both were swallowed silently and Survival reported all green.
+    var overlayFailures: Int get() = sp.getInt("overlay_failures", 0); private set(v) = sp.edit().putInt("overlay_failures", v).apply()
+    var lastOverlayFailureAt: Long get() = sp.getLong("overlay_failure_at", 0); private set(v) = sp.edit().putLong("overlay_failure_at", v).apply()
+    fun noteOverlayFailure() {
+        sp.edit().putInt("overlay_failures", overlayFailures + 1)
+            .putLong("overlay_failure_at", System.currentTimeMillis()).apply()
+    }
+    var restartFailures: Int get() = sp.getInt("restart_failures", 0); private set(v) = sp.edit().putInt("restart_failures", v).apply()
+    fun noteRestartFailure() {
+        sp.edit().putInt("restart_failures", restartFailures + 1).apply()
+    }
+
+    // A counter every phrase-book write bumps, so the engine can keep the
+    // book in memory and reload only when it actually changed.
+    var dbVersion: Long get() = sp.getLong("db_version", 0); set(v) = sp.edit().putLong("db_version", v).apply()
+    fun bumpDbVersion() { dbVersion = dbVersion + 1 }
     var lastAccessibilityAlertAt: Long
         get() = sp.getLong("last_a11y_alert", 0)
         set(v) = sp.edit().putLong("last_a11y_alert", v).apply()

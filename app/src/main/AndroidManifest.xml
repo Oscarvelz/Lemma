@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- No INTERNET permission, by design. Nothing leaves the phone. -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- No SYSTEM_ALERT_WINDOW either: every floating surface is an
+         accessibility overlay. It was declared until 1.6 and never used. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -34,6 +35,19 @@
 
         <activity android:name=".PhraseEditActivity" android:exported="true" />
         <activity android:name=".ActionEditActivity" android:exported="false" />
+        <activity android:name=".ImageEditActivity" android:exported="false" />
+
+        <!-- Serves the stored images to the clipboard, so an image shortcut
+             can be pasted into another app's field. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.oscarvelz.lemma.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <activity android:name=".SurvivalActivity" android:exported="true" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".AppFilterActivity" android:exported="false" />

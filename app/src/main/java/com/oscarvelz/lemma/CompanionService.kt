@@ -27,13 +27,29 @@ class CompanionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_SHOW_ASSISTANT -> sendAssistantBroadcast()
+            ACTION_SHOW_ASSISTANT -> {
+                // A door that broadcasts into a dead engine fails silently
+                // exactly when the user needs help. When the engine is off,
+                // the door leads to the repair screen instead.
+                if (EngineState.engineOn(this)) sendAssistantBroadcast()
+                else {
+                    val i = Intent(this, SurvivalActivity::class.java)
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(i)
+                }
+            }
             ACTION_OPEN_SURVIVAL -> {
                 val i = Intent(this, SurvivalActivity::class.java)
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(i)
             }
         }
+        // The notice re-reads the engine state on every start, so what it
+        // says tracks the truth instead of the moment the service was born.
+        try {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIF_ID, buildNotification())
+        } catch (_: Exception) {}
         return START_STICKY
     }
 
@@ -72,10 +88,14 @@ class CompanionService : Service() {
             this, 3, Intent(this, CompanionService::class.java).setAction(ACTION_OPEN_SURVIVAL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val on = EngineState.engineOn(this)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)
-            .setContentTitle("Lemma is on guard")
-            .setContentText("Your shortcuts are being watched for.")
+            .setContentTitle(if (on) "Lemma is on" else "Lemma is off")
+            .setContentText(
+                if (on) "Type a shortcut and it expands."
+                else "The engine is off. Tap to repair."
+            )
             .setContentIntent(openApp)
             .setOngoing(true)
             .addAction(0, "Assistant", assistant)
@@ -89,13 +109,28 @@ class CompanionService : Service() {
         const val ACTION_SHOW_ASSISTANT = "com.oscarvelz.lemma.UI_SHOW_ASSISTANT"
         const val ACTION_OPEN_SURVIVAL = "com.oscarvelz.lemma.UI_OPEN_SURVIVAL"
 
+        /**
+         * The single door every restart path walks through. On Android 12+
+         * the platform can refuse a foreground start from the background;
+         * until 1.6 that refusal threw out of receivers and workers and
+         * the restart simply never happened, silently. Now it is caught
+         * here and counted, where Survival can confess it.
+         */
         fun start(ctx: Context) {
-            ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java))
+            try {
+                ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java))
+            } catch (_: Exception) {
+                try { Prefs(ctx).noteRestartFailure() } catch (_: Exception) {}
+            }
         }
 
         fun showAssistant(ctx: Context) {
-            val i = Intent(ctx, CompanionService::class.java).setAction(ACTION_SHOW_ASSISTANT)
-            ContextCompat.startForegroundService(ctx, i)
+            try {
+                val i = Intent(ctx, CompanionService::class.java).setAction(ACTION_SHOW_ASSISTANT)
+                ContextCompat.startForegroundService(ctx, i)
+            } catch (_: Exception) {
+                try { Prefs(ctx).noteRestartFailure() } catch (_: Exception) {}
+            }
         }
     }
 }

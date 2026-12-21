@@ -20,6 +20,25 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.6.0: the serious pass. Three blind judges (product, form,
+  engineering) read the whole app cold and returned 68 findings; this
+  release is their adjudicated cure wave, plus two orders of Oscar's.
+  The engine's liveness truth is now process-local (a persisted flag
+  could certify a dead engine), the watchdog verifies the connection
+  itself, and every tap-time action re-reads and re-proves the field
+  before writing. The importer recognizes its file by content: Lemma
+  backups, CSV behind a sanity gate, and real Texpand backups (ZIP of
+  protobuf records: phrases, lists, actions converted step by step,
+  and the image), refusing anything else whole. Image shortcuts are
+  the fourth kind of element: an editor with preview, private storage,
+  paste-by-clipboard expansion, thumbnails in the assistant. Form:
+  house dialogs everywhere (no stock Android surfaces), the floating
+  panels rebuilt on the app's own dp tokens, pressed states, the tint
+  law with its 45% borders, Survival speaking in state words instead
+  of colored sentences. Product: a setup card on Home while setup is
+  incomplete, doors that check the engine before opening, a clipboard
+  that is saved only on request and can be cleared, honest empty
+  states, an About card, the unused draw-over-apps permission removed.
 - 1.5.2: two cures from the phone. The Home header no longer photographs
   the engine's state when the screen is built: it re-renders on every
   resume from the same live checks Survival uses, so the two surfaces

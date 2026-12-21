@@ -1,10 +1,13 @@
 package com.oscarvelz.lemma
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.View
 import android.text.Editable
 import android.text.TextWatcher
@@ -13,8 +16,6 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
 
 class MainActivity : Activity() {
 
@@ -23,6 +24,8 @@ class MainActivity : Activity() {
     private lateinit var listBox: LinearLayout
     private var phrasesLabel: android.widget.TextView? = null
     private var headerCard: LinearLayout? = null
+    private var setupCard: LinearLayout? = null
+    private var searchField: EditText? = null
     private var query: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,13 +36,29 @@ class MainActivity : Activity() {
         CompanionService.start(this)
         Persistence.armWatchdog(this)
         buildUi()
+        askNotificationsOnce()
     }
 
     override fun onResume() {
         super.onResume()
         Ui.ensureTheme(this)
         renderHeader()
+        renderSetup()
         refreshList()
+    }
+
+    /**
+     * Android 13+ lets the user silence an app that never asks. Lemma's
+     * repair alert rides on notifications, so the permission is asked
+     * once, here, where the user first lands.
+     */
+    private fun askNotificationsOnce() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (prefs.askedNotifPermission) return
+        prefs.askedNotifPermission = true
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            try { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 910) } catch (_: Exception) {}
+        }
     }
 
     private fun buildUi() {
@@ -52,11 +71,17 @@ class MainActivity : Activity() {
         headerCard = Ui.card(root)
         renderHeader()
 
-        // Library: one filled action, two creation paths, then quiet rows.
-        val actions = Ui.card(root)
-        Ui.sectionLabel(actions, "Library")
-        Ui.button(actions, "New phrase") { startActivity(Intent(this, PhraseEditActivity::class.java)) }
-        val tier2 = Ui.rowOfTwo(actions)
+        // First run: while either half of the setup is missing, Home
+        // carries the steps themselves, each with its door. When both
+        // pass, the card is gone and the header alone carries the state.
+        setupCard = Ui.card(root)
+        renderSetup()
+
+        // Create: the making of new things, one territory.
+        val create = Ui.card(root)
+        Ui.sectionLabel(create, "Create")
+        Ui.button(create, "New phrase") { startActivity(Intent(this, PhraseEditActivity::class.java)) }
+        val tier2 = Ui.rowOfTwo(create)
         val leftCell = LinearLayout(this)
         leftCell.orientation = LinearLayout.VERTICAL
         leftCell.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -67,7 +92,8 @@ class MainActivity : Activity() {
         rightCell.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         tier2.addView(rightCell)
         Ui.ghostButton(leftCell, "New action") { startActivity(Intent(this, ActionEditActivity::class.java)) }
-        Ui.ghostButton(rightCell, "From clipboard") {
+        Ui.ghostButton(rightCell, "New image") { startActivity(Intent(this, ImageEditActivity::class.java)) }
+        Ui.navRow(create, "New phrase from the clipboard") {
             val clip = Variables.clipboardText(this)
             if (clip.isBlank()) {
                 Toast.makeText(this, "The clipboard is empty. Copy some text first.", Toast.LENGTH_LONG).show()
@@ -77,25 +103,32 @@ class MainActivity : Activity() {
                 startActivity(i)
             }
         }
-        Ui.spacer(actions, 6)
-        Ui.navRow(actions, "Open the assistant") { CompanionService.showAssistant(this) }
-        Ui.navRow(actions, "Survival — keep the engine alive") { startActivity(Intent(this, SurvivalActivity::class.java)) }
-        Ui.navRow(actions, "Import or restore") { pickImport() }
-        Ui.navRow(actions, "Export") {
-            AlertDialog.Builder(this)
-                .setTitle("Export")
-                .setItems(arrayOf("CSV (shortcuts and phrases)", "Full backup (everything)")) { _, which ->
-                    pickExport(csv = which == 0)
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+
+        // Doors and data: where the app takes you, and where its book moves.
+        val doors = Ui.card(root)
+        Ui.sectionLabel(doors, "Doors and data")
+        Ui.navRow(doors, "Open the assistant") {
+            // A door into a dead engine used to fail in total silence. When
+            // the engine is off, the door leads to the repair screen.
+            if (EngineState.engineOn(this)) CompanionService.showAssistant(this)
+            else startActivity(Intent(this, SurvivalActivity::class.java))
         }
-        Ui.navRow(actions, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        Ui.navRow(doors, "Survival — keep the engine alive") { startActivity(Intent(this, SurvivalActivity::class.java)) }
+        Ui.navRow(doors, "Import or restore") { pickImport() }
+        Ui.navRow(doors, "Export") {
+            Ui.choose(
+                this, "Export",
+                listOf("CSV (phrases only)", "Full backup (everything)")
+            ) { which -> pickExport(csv = which == 0) }
+        }
+        Ui.navRow(doors, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
 
         // Your phrases: the search lives inside the card, and so do the rows.
         val searchCard = Ui.card(root)
         phrasesLabel = Ui.sectionLabel(searchCard, "Your phrases")
+        Ui.text(searchCard, "Tap a row to edit it. Hold it to delete it.", 12f, Ui.MUTED)
         val search = Ui.field(searchCard, "Search shortcuts, phrases, notes…")
+        searchField = search
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) { query = s?.toString()?.trim() ?: ""; refreshList() }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -129,19 +162,58 @@ class MainActivity : Activity() {
     }
 
     /**
-     * The header, drawn from the same live checks Survival uses. When the
-     * engine is off the whole card is the door to Survival, and its border
-     * says so; when it is on, the card is not a dead button.
+     * The setup steps, present only while one of them fails: turn on
+     * accessibility, allow unrestricted battery. Each step is a row with
+     * its number and its door; the last line tells the user how to know
+     * it worked.
+     */
+    private fun renderSetup() {
+        val card = setupCard ?: return
+        card.removeAllViews()
+        val a11y = Persistence.accessibilityEnabled(this)
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val batteryOk = pm.isIgnoringBatteryOptimizations(packageName)
+        if (a11y && batteryOk) {
+            card.visibility = View.GONE
+            return
+        }
+        card.visibility = View.VISIBLE
+        Ui.sectionLabel(card, "Set up Lemma")
+        var step = 0
+        if (!a11y) {
+            step++
+            Ui.text(card, "Step $step. Turn on accessibility, so Lemma can watch for your shortcuts.", 14f, Ui.TEXT)
+            Ui.button(card, "Open accessibility settings") {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+        if (!batteryOk) {
+            step++
+            Ui.text(card, "Step $step. Let Lemma use the battery without restrictions, so the phone does not put it to sleep.", 14f, Ui.TEXT)
+            Ui.button(card, "Ask for unrestricted battery") {
+                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                i.data = Uri.parse("package:$packageName")
+                startActivity(i)
+            }
+        }
+        Ui.text(card, "Then type gm in any app: the greeting expands, and you know it works.", 13f, Ui.MUTED)
+    }
+
+    /**
+     * The header, drawn from the one liveness truth (EngineState) that
+     * Survival also reads. When the engine is off the whole card is the
+     * door to Survival, and its border says so; when it is on, the card
+     * is not a dead button.
      */
     private fun renderHeader() {
         val header = headerCard ?: return
         header.removeAllViews()
-        val alive = prefs.serviceAlive && Persistence.accessibilityEnabled(this)
+        val alive = EngineState.engineOn(this)
         val headRow = LinearLayout(this)
         headRow.orientation = LinearLayout.HORIZONTAL
         headRow.gravity = android.view.Gravity.CENTER_VERTICAL
         val icon = android.widget.ImageView(this)
-        try { icon.setImageResource(R.mipmap.ic_launcher_foreground) } catch (_: Exception) {}
+        try { icon.setImageResource(R.drawable.ic_medallion) } catch (_: Exception) {}
         val ilp = LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48))
         ilp.rightMargin = Ui.dp(this, 14)
         headRow.addView(icon, ilp)
@@ -190,17 +262,40 @@ class MainActivity : Activity() {
     private fun refreshList() {
         if (!::listBox.isInitialized) return
         listBox.removeAllViews()
-        phrasesLabel?.text = "YOUR PHRASES · ${db.count()}"
+        val total = db.count()
+        phrasesLabel?.text = "YOUR PHRASES · $total"
         val items = if (query.isEmpty()) db.allPhrases() else db.search(query)
         if (items.isEmpty()) {
-            Ui.text(listBox, "No phrases found.", 14f, Ui.MUTED)
+            // An empty library and a failed search are different facts and
+            // get different states, each with its way forward.
+            if (query.isEmpty() && total == 0) {
+                Ui.text(listBox, "No phrases yet.", 14f, Ui.MUTED)
+                Ui.ghostButton(listBox, "New phrase") {
+                    startActivity(Intent(this, PhraseEditActivity::class.java))
+                }
+            } else {
+                Ui.text(listBox, "Nothing matches “$query”.", 14f, Ui.MUTED)
+                Ui.navRow(listBox, "Clear the search") { searchField?.setText("") }
+            }
             return
         }
+        val counts = db.listItemCounts()
+        val firstItems = db.listFirstItems()
         for (p in items) {
             val c = Ui.rowCard(listBox)
             val headRow = LinearLayout(this)
             headRow.orientation = LinearLayout.HORIZONTAL
             headRow.gravity = android.view.Gravity.CENTER_VERTICAL
+            if (p.kind == 3) {
+                val iv = android.widget.ImageView(this)
+                try {
+                    val bmp = android.graphics.BitmapFactory.decodeFile(Images.file(this, p.phrase).absolutePath)
+                    if (bmp != null) iv.setImageBitmap(bmp)
+                } catch (_: Exception) {}
+                val ilp = LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40))
+                ilp.rightMargin = Ui.dp(this, 10)
+                headRow.addView(iv, ilp)
+            }
             val sc = android.widget.TextView(this)
             sc.text = p.shortcut
             sc.textSize = 16f
@@ -209,47 +304,74 @@ class MainActivity : Activity() {
             sc.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             headRow.addView(sc)
             val tagText = when (p.kind) {
-                1 -> "list · ${db.listItems(p.id).size}"
+                1 -> "list · ${counts[p.id] ?: 0}"
                 2 -> "action · ${Actions.decode(p.phrase).size} steps"
+                3 -> "image"
                 else -> ""
             }
             if (tagText.isNotEmpty()) {
                 val tagTv = android.widget.TextView(this)
                 tagTv.text = tagText
-                tagTv.textSize = 12f
-                tagTv.setTextColor(Ui.MUTED)
+                tagTv.textSize = 11f
+                tagTv.setTextColor(Ui.GOLD)
+                val tb = android.graphics.drawable.GradientDrawable()
+                tb.setColor(Ui.GOLD_TINT)
+                tb.cornerRadius = Ui.dp(this, 8).toFloat()
+                tb.setStroke(1, Ui.borderOf(Ui.GOLD))
+                tagTv.background = tb
+                tagTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3))
                 headRow.addView(tagTv)
             }
             if (p.pinned == 1) {
                 val star = android.widget.TextView(this)
-                star.text = "  ★"
+                star.text = "★"
                 star.textSize = 14f
                 star.setTextColor(Ui.GOLD)
-                headRow.addView(star)
+                star.gravity = android.view.Gravity.CENTER
+                val slp = LinearLayout.LayoutParams(Ui.dp(this, 24), LinearLayout.LayoutParams.WRAP_CONTENT)
+                headRow.addView(star, slp)
             }
             c.addView(headRow)
-            if (p.kind == 0) {
-                val body = Ui.text(c, p.phrase, 14f, Ui.TEXT)
-                body.maxLines = 3
+            // One body line: the row is a door, not a data dump. The full
+            // text, the note and the counters live in the editor.
+            val bodyText = when (p.kind) {
+                0 -> p.phrase
+                1 -> firstItems[p.id] ?: ""
+                2 -> Actions.decode(p.phrase).take(3).joinToString("  ·  ") { Actions.describe(it) }
+                else -> ""
+            }
+            if (bodyText.isNotEmpty()) {
+                val body = Ui.text(c, bodyText, 14f, Ui.TEXT)
+                body.maxLines = 1
                 body.ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            if (p.kind == 2) {
-                val summary = Actions.decode(p.phrase).take(3).joinToString("  ·  ") { Actions.describe(it) }
-                if (summary.isNotEmpty()) Ui.text(c, summary, 13f, Ui.MUTED)
+            if (p.note.isNotEmpty()) {
+                val note = Ui.text(c, p.note, 12f, Ui.MUTED)
+                note.setTypeface(note.typeface, android.graphics.Typeface.ITALIC)
+                note.maxLines = 1
+                note.ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            if (p.note.isNotEmpty()) Ui.text(c, p.note, 12f, Ui.MUTED)
-            if (p.useCount > 0) Ui.text(c, "Used ${p.useCount} times", 12f, Ui.MUTED)
+            Ui.pressable(c)
             c.setOnClickListener {
-                val i = Intent(this, if (p.kind == 2) ActionEditActivity::class.java else PhraseEditActivity::class.java)
+                val i = Intent(
+                    this, when (p.kind) {
+                        2 -> ActionEditActivity::class.java
+                        3 -> ImageEditActivity::class.java
+                        else -> PhraseEditActivity::class.java
+                    }
+                )
                 i.putExtra("id", p.id)
                 startActivity(i)
             }
             c.setOnLongClickListener {
-                AlertDialog.Builder(this)
-                    .setTitle("Delete “${p.shortcut}”?")
-                    .setPositiveButton("Delete") { _, _ -> db.delete(p.id); refreshList() }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                Ui.confirm(
+                    this, "Delete “${p.shortcut}”?", null,
+                    confirmLabel = "Delete", danger = true
+                ) {
+                    if (p.kind == 3) Images.delete(this, p.phrase)
+                    db.delete(p.id)
+                    refreshList()
+                }
                 true
             }
         }
@@ -283,101 +405,30 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun readAll(uri: Uri): String {
-        val sb = StringBuilder()
-        contentResolver.openInputStream(uri)?.use { input ->
-            BufferedReader(InputStreamReader(input, Charsets.UTF_8)).forEachLine { sb.append(it).append('\n') }
-        }
-        return sb.toString()
-    }
-
     private fun writeTo(uri: Uri, content: String) {
         contentResolver.openOutputStream(uri, "wt")?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
         Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * The file is read as bytes and recognized by its content (see
+     * Importer): until 1.6 it was read as text whatever it was, and a
+     * Texpand backup ZIP was shredded into 26 garbage phrases behind a
+     * success message.
+     */
     private fun importFrom(uri: Uri) {
-        val raw = readAll(uri).trim()
-        var added = 0; var updated = 0
-        try {
-            if (raw.startsWith("{")) {
-                val rootObj = JSONObject(raw)
-                val arr = rootObj.getJSONArray("phrases")
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val sc = o.getString("shortcut")
-                    val existing = db.findByShortcut(sc)
-                    val p = existing ?: Phrase()
-                    p.shortcut = sc
-                    p.phrase = o.optString("phrase", "")
-                    p.note = o.optString("note", "")
-                    p.kind = o.optInt("kind", 0)
-                    // Backup format 2 carries the per-phrase settings and the
-                    // pin; format 1 files simply do not have these keys.
-                    if (o.has("oSmartCase")) p.oSmartCase = o.optInt("oSmartCase", -1)
-                    if (o.has("oAppendSpace")) p.oAppendSpace = o.optInt("oAppendSpace", -1)
-                    if (o.has("oTrigger")) p.oTrigger = o.optInt("oTrigger", -1)
-                    if (o.has("oInstant")) p.oInstant = o.optInt("oInstant", -1)
-                    if (o.has("oWithinWords")) p.oWithinWords = o.optInt("oWithinWords", -1)
-                    if (o.has("oUndo")) p.oUndo = o.optInt("oUndo", -1)
-                    if (o.has("pinned")) p.pinned = o.optInt("pinned", 0)
-                    val id = db.save(p)
-                    val items = o.optJSONArray("items")
-                    if (p.kind == 1 && items != null) {
-                        val list = ArrayList<String>()
-                        for (j in 0 until items.length()) list.add(items.getString(j))
-                        db.setListItems(id, list)
-                    }
-                    if (existing == null) added++ else updated++
-                }
-            } else {
-                // CSV: shortcut,phrase[,note] — the format Texpand exports.
-                // Parsed as a whole document, so a quoted phrase may contain
-                // commas and line breaks; 1.0 read it line by line and cut
-                // those phrases apart.
-                for (cells in parseCsv(raw)) {
-                    if (cells.size < 2) continue
-                    val sc = cells[0].trim()
-                    if (sc.isEmpty() || sc.equals("shortcut", true)) continue
-                    val existing = db.findByShortcut(sc)
-                    val p = existing ?: Phrase()
-                    p.shortcut = sc
-                    p.phrase = cells[1]
-                    if (cells.size > 2) p.note = cells[2]
-                    db.save(p)
-                    if (existing == null) added++ else updated++
-                }
-            }
-            Toast.makeText(this, "Imported: $added new, $updated updated.", Toast.LENGTH_LONG).show()
-            refreshList()
-        } catch (e: Exception) {
-            Toast.makeText(this, "That file could not be read: ${e.message}", Toast.LENGTH_LONG).show()
+        val bytes = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        } catch (_: Exception) {
+            null
         }
-    }
-
-    /** A whole-document CSV reader: quotes protect commas and line breaks. */
-    private fun parseCsv(text: String): List<List<String>> {
-        val rows = ArrayList<List<String>>()
-        var row = ArrayList<String>()
-        var cur = StringBuilder()
-        var inQuotes = false
-        var i = 0
-        fun endCell() { row.add(cur.toString()); cur = StringBuilder() }
-        fun endRow() { endCell(); if (row.any { it.isNotBlank() }) rows.add(row); row = ArrayList() }
-        while (i < text.length) {
-            val ch = text[i]
-            when {
-                inQuotes && ch == '"' && i + 1 < text.length && text[i + 1] == '"' -> { cur.append('"'); i++ }
-                ch == '"' -> inQuotes = !inQuotes
-                !inQuotes && ch == ',' -> endCell()
-                !inQuotes && ch == '\n' -> endRow()
-                !inQuotes && ch == '\r' -> Unit
-                else -> cur.append(ch)
-            }
-            i++
+        if (bytes == null) {
+            Ui.inform(this, "Import", "That file could not be opened. Nothing was imported.")
+            return
         }
-        if (cur.isNotEmpty() || row.isNotEmpty()) endRow()
-        return rows
+        val report = Importer.import(this, db, bytes)
+        Ui.inform(this, "Import", report)
+        refreshList()
     }
 
     private fun csvCell(s: String): String =
@@ -395,7 +446,7 @@ class MainActivity : Activity() {
     private fun buildBackup(): String {
         val rootObj = JSONObject()
         rootObj.put("app", "Lemma")
-        rootObj.put("version", 2)
+        rootObj.put("version", 3)
         val arr = JSONArray()
         for (p in db.allPhrases()) {
             val o = JSONObject()
@@ -408,6 +459,14 @@ class MainActivity : Activity() {
                 val items = JSONArray()
                 db.listItems(p.id).forEach { items.put(it) }
                 o.put("items", items)
+            }
+            if (p.kind == 3) {
+                // Format 3: an image shortcut carries its picture, encoded.
+                val bytes = Images.read(this, p.phrase)
+                if (bytes != null) {
+                    o.put("image64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+                    o.put("imageExt", p.phrase.substringAfterLast('.', "jpg"))
+                }
             }
             arr.put(o)
         }

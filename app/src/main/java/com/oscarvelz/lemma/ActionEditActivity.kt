@@ -1,9 +1,7 @@
 package com.oscarvelz.lemma
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Bundle
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
@@ -13,8 +11,8 @@ import android.widget.Toast
 
 /**
  * The action editor: a shortcut, and the sequence of steps it runs over the
- * field being typed in. Steps are added from the catalogue by family, and
- * each one can be moved or removed in place.
+ * field being typed in. Steps are added from the catalogue by family, each
+ * one can be edited, moved or removed in place.
  */
 class ActionEditActivity : Activity() {
 
@@ -25,6 +23,7 @@ class ActionEditActivity : Activity() {
     private lateinit var shortcutField: EditText
     private lateinit var noteField: EditText
     private lateinit var summaryLine: TextView
+    private lateinit var errorLine: TextView
     private var pinSwitch: android.widget.Switch? = null
     private var pinned: Boolean = false
     private var openFamily: String = "Select"
@@ -53,6 +52,11 @@ class ActionEditActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        Ui.ensureTheme(this)
+    }
+
     private fun buildUi() {
         val screen = Ui.pinnedScreen(this)
         val root = screen.column
@@ -64,6 +68,8 @@ class ActionEditActivity : Activity() {
         shortcutField = Ui.field(main, "Shortcut, e.g. sel3")
         noteField = Ui.field(main, "Note (optional)")
         pinSwitch = Ui.switchRow(main, "Pin to the top of every list", pinned) { pinned = it }
+        errorLine = Ui.text(main, "", 13f, Ui.RED_SOFT)
+        errorLine.visibility = View.GONE
 
         val stepsCard = Ui.card(root)
         Ui.sectionLabel(stepsCard, "Steps, in the order they run")
@@ -76,15 +82,13 @@ class ActionEditActivity : Activity() {
         buildCatalogue(add)
 
         if (editingId != 0L) {
-            Ui.spacer(root, 24)
-            val danger = Ui.card(root)
-            Ui.sectionLabel(danger, "Danger")
+            val danger = Ui.card(root, gapBefore = 12)
+            Ui.sectionLabel(danger, "Danger", Ui.RED_SOFT)
             Ui.dangerButton(danger, "Delete this action") {
-                AlertDialog.Builder(this)
-                    .setTitle("Delete “${shortcutField.text}”?")
-                    .setPositiveButton("Delete") { _, _ -> db.delete(editingId); finish() }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                Ui.confirm(
+                    this, "Delete “${shortcutField.text}”?", null,
+                    confirmLabel = "Delete", danger = true
+                ) { db.delete(editingId); finish() }
             }
         }
 
@@ -116,28 +120,39 @@ class ActionEditActivity : Activity() {
             hl.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             header.addView(hl)
             val count = TextView(this)
-            count.text = "${defs.size}  ${if (family == openFamily) "▾" else "›"}"
+            count.text = defs.size.toString()
             count.textSize = 13f
             count.setTextColor(Ui.MUTED)
+            count.setPadding(0, 0, Ui.dp(this, 8), 0)
             header.addView(count)
+            val chevron = TextView(this)
+            chevron.text = if (family == openFamily) "▾" else "›"
+            chevron.textSize = 15f
+            chevron.setTextColor(Ui.MUTED)
+            header.addView(chevron)
             val grid = LinearLayout(this)
             grid.orientation = LinearLayout.VERTICAL
             grid.visibility = if (family == openFamily) View.VISIBLE else View.GONE
             host.addView(grid)
+            Ui.pressable(header)
             header.setOnClickListener {
                 openFamily = if (openFamily == family) "" else family
                 buildCatalogue(host)
             }
-            for (pair in defs.chunked(2)) {
+            // Chips are sized to their labels: a long label takes the whole
+            // row instead of wrapping inside a half-width chip.
+            var pendingShort: StepDef? = null
+            fun chipRow(defsInRow: List<StepDef>) {
                 val rowLay = LinearLayout(this)
                 rowLay.orientation = LinearLayout.HORIZONTAL
-                for (def in pair) {
+                for (def in defsInRow) {
                     val chip = LinearLayout(this)
                     chip.orientation = LinearLayout.VERTICAL
                     chip.gravity = Gravity.CENTER_VERTICAL
                     val bg = android.graphics.drawable.GradientDrawable()
                     bg.setColor(Ui.GOLD_TINT)
                     bg.cornerRadius = Ui.dp(this, 10).toFloat()
+                    bg.setStroke(1, Ui.borderOf(Ui.GOLD))
                     chip.background = bg
                     chip.minimumHeight = Ui.dp(this, 44)
                     chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6))
@@ -153,13 +168,47 @@ class ActionEditActivity : Activity() {
                     lp.bottomMargin = Ui.dp(this, 8)
                     rowLay.addView(chip, lp)
                 }
-                if (pair.size == 1) {
+                if (defsInRow.size == 1) {
                     val filler = View(this)
                     filler.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     rowLay.addView(filler)
                 }
                 grid.addView(rowLay)
             }
+            for (def in defs) {
+                if (def.label.length > 26) {
+                    pendingShort?.let { chipRow(listOf(it)); pendingShort = null }
+                    val rowLay = LinearLayout(this)
+                    rowLay.orientation = LinearLayout.HORIZONTAL
+                    val chip = LinearLayout(this)
+                    chip.orientation = LinearLayout.VERTICAL
+                    chip.gravity = Gravity.CENTER_VERTICAL
+                    val bg = android.graphics.drawable.GradientDrawable()
+                    bg.setColor(Ui.GOLD_TINT)
+                    bg.cornerRadius = Ui.dp(this, 10).toFloat()
+                    bg.setStroke(1, Ui.borderOf(Ui.GOLD))
+                    chip.background = bg
+                    chip.minimumHeight = Ui.dp(this, 44)
+                    chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6))
+                    val t1 = TextView(this)
+                    t1.text = def.label
+                    t1.textSize = 13f
+                    t1.setTextColor(Ui.GOLD)
+                    t1.setTypeface(t1.typeface, android.graphics.Typeface.BOLD)
+                    chip.addView(t1)
+                    chip.setOnClickListener { onPickStep(def) }
+                    val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    lp.bottomMargin = Ui.dp(this, 8)
+                    rowLay.addView(chip, lp)
+                    grid.addView(rowLay)
+                } else if (pendingShort == null) {
+                    pendingShort = def
+                } else {
+                    chipRow(listOf(pendingShort!!, def))
+                    pendingShort = null
+                }
+            }
+            pendingShort?.let { chipRow(listOf(it)) }
         }
     }
 
@@ -183,19 +232,21 @@ class ActionEditActivity : Activity() {
                 val bb = android.graphics.drawable.GradientDrawable()
                 bb.shape = android.graphics.drawable.GradientDrawable.OVAL
                 bb.setColor(Ui.GOLD_TINT)
+                bb.setStroke(1, Ui.borderOf(Ui.GOLD))
                 badge.background = bb
                 val blp = LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24))
                 blp.rightMargin = Ui.dp(this, 10)
                 rowLay.addView(badge, blp)
-                val name = TextView(this)
                 val def = Actions.def(step.code)
+                val name = TextView(this)
                 name.text = def?.label ?: step.code
                 name.textSize = 15f
                 name.setTextColor(Ui.TEXT)
                 name.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 rowLay.addView(name)
                 val paramText = when {
-                    step.code == "insert" -> step.param.take(20)
+                    step.code == "insert" ->
+                        if (step.param.length > 20) step.param.take(20) + "…" else step.param
                     step.param.isNotEmpty() -> "${step.param} words"
                     else -> ""
                 }
@@ -207,9 +258,20 @@ class ActionEditActivity : Activity() {
                     pv.setPadding(0, 0, Ui.dp(this, 6), 0)
                     rowLay.addView(pv)
                 }
-                smallButton(rowLay, "↑") { if (i > 0) { steps[i] = steps[i - 1]; steps[i - 1] = step; renderSteps() } }
-                smallButton(rowLay, "↓") { if (i < steps.size - 1) { steps[i] = steps[i + 1]; steps[i + 1] = step; renderSteps() } }
-                smallButton(rowLay, "✕") { steps.removeAt(i); renderSteps() }
+                // A step with a parameter can be edited where it stands:
+                // tap the step, its own dialog opens with the value in it.
+                if (def != null && def.paramKind > 0) {
+                    rowLay.setOnClickListener { editStep(i, def) }
+                }
+                stepButton(rowLay, "↑", "Move up", enabled = i > 0) {
+                    steps[i] = steps[i - 1]; steps[i - 1] = step; renderSteps()
+                }
+                stepButton(rowLay, "↓", "Move down", enabled = i < steps.size - 1) {
+                    steps[i] = steps[i + 1]; steps[i + 1] = step; renderSteps()
+                }
+                stepButton(rowLay, "✕", "Remove step", enabled = true, danger = true) {
+                    steps.removeAt(i); renderSteps()
+                }
             }
         }
         if (::summaryLine.isInitialized) {
@@ -222,70 +284,93 @@ class ActionEditActivity : Activity() {
         }
     }
 
-    private fun smallButton(parent: LinearLayout, label: String, onClick: () -> Unit) {
+    /** A real control cell for a step: tint ground, a border, a name a
+     *  screen reader can say, and a dimmed face when the move is impossible. */
+    private fun stepButton(
+        parent: LinearLayout, label: String, description: String,
+        enabled: Boolean, danger: Boolean = false, onClick: () -> Unit
+    ) {
         val tv = TextView(this)
         tv.text = label
-        tv.textSize = 16f
-        tv.setTextColor(Ui.GOLD)
+        tv.textSize = 15f
+        tv.setTextColor(if (danger) Ui.RED_SOFT else Ui.GOLD)
         tv.gravity = Gravity.CENTER
+        tv.contentDescription = description
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.setColor(if (danger) Ui.RED_TINT else Ui.GOLD_TINT)
+        bg.cornerRadius = Ui.dp(this, 8).toFloat()
+        bg.setStroke(1, Ui.borderOf(if (danger) Ui.RED else Ui.GOLD))
+        tv.background = bg
+        tv.alpha = if (enabled) 1f else 0.35f
         val lp = LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 44))
-        tv.setOnClickListener { onClick() }
+        lp.leftMargin = Ui.dp(this, 4)
+        if (enabled) tv.setOnClickListener { onClick() }
         parent.addView(tv, lp)
     }
 
     private fun onPickStep(def: StepDef) {
         when (def.paramKind) {
-            1 -> {
-                val input = EditText(this)
-                input.inputType = InputType.TYPE_CLASS_NUMBER
-                input.setText("3")
-                input.setTextColor(Ui.TEXT)
-                AlertDialog.Builder(this)
-                    .setTitle(def.label)
-                    .setMessage("How many words?")
-                    .setView(input)
-                    .setPositiveButton("Add") { _, _ ->
-                        val n = input.text.toString().toIntOrNull()?.coerceIn(1, 99) ?: 3
-                        steps.add(AStep(def.code, n.toString()))
-                        renderSteps()
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+            1 -> Ui.input(
+                this, def.label, "How many words?", "3",
+                numberOnly = true, okLabel = "Add"
+            ) { v ->
+                val n = v.toIntOrNull()?.coerceIn(1, 99) ?: 3
+                steps.add(AStep(def.code, n.toString()))
+                renderSteps()
             }
-            2 -> {
-                val input = EditText(this)
-                input.setTextColor(Ui.TEXT)
-                AlertDialog.Builder(this)
-                    .setTitle(def.label)
-                    .setMessage("The text to insert. Variables like {date} work here too.")
-                    .setView(input)
-                    .setPositiveButton("Add") { _, _ ->
-                        val t = input.text.toString()
-                        if (t.isNotEmpty()) { steps.add(AStep(def.code, t)); renderSteps() }
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+            2 -> Ui.input(
+                this, def.label, "The text to insert. Variables like {date} work here too.", "",
+                okLabel = "Add"
+            ) { v ->
+                if (v.isNotEmpty()) { steps.add(AStep(def.code, v)); renderSteps() }
             }
             else -> { steps.add(AStep(def.code)); renderSteps() }
         }
     }
 
+    private fun editStep(index: Int, def: StepDef) {
+        val step = steps[index]
+        when (def.paramKind) {
+            1 -> Ui.input(
+                this, def.label, "How many words?", step.param.ifEmpty { "3" },
+                numberOnly = true, okLabel = "Save"
+            ) { v ->
+                val n = v.toIntOrNull()?.coerceIn(1, 99) ?: 3
+                steps[index] = AStep(def.code, n.toString())
+                renderSteps()
+            }
+            2 -> Ui.input(
+                this, def.label, "The text to insert. Variables like {date} work here too.", step.param,
+                okLabel = "Save"
+            ) { v ->
+                if (v.isNotEmpty()) { steps[index] = AStep(def.code, v); renderSteps() }
+            }
+        }
+    }
+
+    private fun showError(msg: String) {
+        errorLine.text = msg
+        errorLine.visibility = View.VISIBLE
+        shortcutField.requestFocus()
+    }
+
     private fun save() {
         val shortcut = shortcutField.text.toString().trim()
-        if (shortcut.isEmpty() || shortcut.contains(' ') || shortcut.contains('\n')) {
-            Toast.makeText(this, "The shortcut must be one word, no spaces.", Toast.LENGTH_LONG).show()
+        if (!ShortcutRule.valid(shortcut)) {
+            showError(ShortcutRule.MESSAGE)
             return
         }
         if (steps.isEmpty()) {
-            Toast.makeText(this, "Add at least one step.", Toast.LENGTH_LONG).show()
+            showError("Add at least one step.")
             return
         }
         val clash = db.findByShortcut(shortcut)
         if (clash != null && clash.id != editingId) {
-            Toast.makeText(this, "“$shortcut” already exists. Edit that one instead.", Toast.LENGTH_LONG).show()
+            showError("“$shortcut” already exists. Edit that one instead.")
             return
         }
-        val existing = db.getById(editingId)
+        errorLine.visibility = View.GONE
+        val existing = if (editingId != 0L) db.getById(editingId) else null
         val p = existing ?: Phrase()
         p.shortcut = shortcut
         p.phrase = Actions.encode(steps)
@@ -293,6 +378,7 @@ class ActionEditActivity : Activity() {
         p.kind = 2
         p.pinned = if (pinned) 1 else 0
         db.save(p)
+        Toast.makeText(this, "Saved “$shortcut”.", Toast.LENGTH_SHORT).show()
         finish()
     }
 }

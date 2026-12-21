@@ -70,6 +70,63 @@ class ExpansionService : AccessibilityService() {
             if (intent.action == ACTION_SHOW_ASSISTANT) showAssistant()
         }
     }
+    private var receiverRegistered = false
+
+    // The phrase book, held in memory. Until 1.6 every keystroke ran SQL:
+    // a lookup for the word, and on any miss a full table read and sort
+    // for suggestions, all on this service's main thread, in every app
+    // the user typed in. The book now reloads only when Prefs.dbVersion
+    // moves, which every write in the app bumps.
+    private var bookVersion: Long = -1
+    private var bookAll: List<Phrase> = emptyList()
+    private var bookByShortcut: Map<String, Phrase> = emptyMap()
+    private var bookListCounts: Map<Long, Int> = emptyMap()
+
+    // Usage counters are written off the main thread, batched by the
+    // executor; the visible bookkeeping (Prefs) stays immediate and atomic.
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private fun ensureBook() {
+        val v = prefs.dbVersion
+        if (v == bookVersion) return
+        bookVersion = v
+        bookAll = db.allPhrases()
+        bookByShortcut = bookAll.associateBy { it.shortcut.lowercase() }
+        bookListCounts = db.listItemCounts()
+    }
+
+    private fun findShortcut(word: String): Phrase? {
+        ensureBook()
+        return bookByShortcut[word.lowercase()]
+    }
+
+    /** The same ranking Db.suggestionsFor documents, over the cached book. */
+    private fun suggestions(word: String, limit: Int): List<Phrase> {
+        if (word.length < 2) return emptyList()
+        ensureBook()
+        val w = word.lowercase()
+        fun isSubsequence(needle: String, hay: String): Boolean {
+            var i = 0
+            for (ch in hay) if (i < needle.length && ch == needle[i]) i++
+            return i == needle.length
+        }
+        return bookAll
+            .filter { it.shortcut.lowercase() != w }
+            .mapNotNull { p ->
+                val s = p.shortcut.lowercase()
+                val score = when {
+                    s.startsWith(w) -> 0
+                    s.contains(w) -> 1
+                    isSubsequence(w, s) -> 2
+                    w.length >= 3 && isSubsequence(s, w) -> 3
+                    else -> return@mapNotNull null
+                }
+                score to p
+            }
+            .sortedWith(compareBy({ it.first }, { kotlin.math.abs(it.second.shortcut.length - word.length) }, { it.second.shortcut.lowercase() }))
+            .take(limit)
+            .map { it.second }
+    }
 
     companion object {
         const val ACTION_SHOW_ASSISTANT = "com.oscarvelz.lemma.SHOW_ASSISTANT"
@@ -82,26 +139,43 @@ class ExpansionService : AccessibilityService() {
         db = LemmaDb(this)
         prefs = Prefs(this)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        prefs.serviceAlive = true
-        prefs.serviceConnectedAt = System.currentTimeMillis()
+        // The liveness truth is process-local (EngineState): a persisted
+        // flag outlives the process and certifies a dead engine. The
+        // timestamp stays in Prefs as display data only.
+        EngineState.onConnected(System.currentTimeMillis())
+        prefs.serviceConnectedAt = EngineState.connectedAt
         // This dynamic receiver is the ONLY door for the assistant broadcast.
         // A manifest receiver relaying the same action re-sent it forever:
         // the panel rebuilt itself dozens of times a second, flickering,
         // and no tap ever landed (found live on the 1.5.0 phone test).
-        val f = IntentFilter(ACTION_SHOW_ASSISTANT)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(assistantReceiver, f, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION") registerReceiver(assistantReceiver, f)
+        // Registration is guarded: a rebind in the same process runs this
+        // again, and a double registration would outlive one unregister.
+        if (!receiverRegistered) {
+            val f = IntentFilter(ACTION_SHOW_ASSISTANT)
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(assistantReceiver, f, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION") registerReceiver(assistantReceiver, f)
+            }
+            receiverRegistered = true
         }
         CompanionService.start(this)
         Persistence.armWatchdog(this)
     }
 
     override fun onDestroy() {
-        try { unregisterReceiver(assistantReceiver) } catch (_: Exception) {}
-        if (::prefs.isInitialized) prefs.serviceAlive = false
+        if (receiverRegistered) {
+            try { unregisterReceiver(assistantReceiver) } catch (_: Exception) {}
+            receiverRegistered = false
+        }
+        EngineState.onDisconnected()
+        // No pending hide, clipboard restore or counter write may outlive
+        // the service that owns it.
+        handler.removeCallbacksAndMessages(null)
+        hidePreviewRunnable = null
         hidePreview(); hidePanel()
+        try { io.shutdown() } catch (_: Exception) {}
+        CompanionService.start(this)
         Persistence.scheduleRestart(this)
         super.onDestroy()
     }
@@ -113,13 +187,29 @@ class ExpansionService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == applicationContext.packageName) return
+        if (pkg == applicationContext.packageName) {
+            // Lemma's own screens never drive expansion, but a preview or
+            // panel born over another app must not float into Lemma itself.
+            // Only a window change hides them: the assistant's own search
+            // field reports its typing under Lemma's package too, and the
+            // panel must survive its own keystrokes.
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                hidePreview(); hidePanel()
+            }
+            return
+        }
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
             AccessibilityEvent.TYPE_VIEW_CLICKED,
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> Unit
             else -> return
+        }
+        // The world moved: a panel opened over one app is a stranger in
+        // another, and its captured offsets belong to a field that is no
+        // longer in front. Panels die when the window changes under them.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != curPkg) {
+            hidePanel(); hidePreview()
         }
         if (!prefs.appAllowed(pkg)) { hidePreview(); return }
         val node = focusedEditNode() ?: run { hidePreview(); return }
@@ -130,7 +220,11 @@ class ExpansionService : AccessibilityService() {
         try { node.getBoundsInScreen(bounds) } catch (_: Exception) {}
         if (bounds.width() > 0) lastBounds = bounds
         val text = node.text?.toString() ?: ""
-        val sel = node.textSelectionStart
+        // Some apps report a selection beyond the end of their text. Trusted
+        // raw, that index crashed the engine inside this very method while
+        // every status screen stayed green. It is coerced once, here, and
+        // only the coerced value travels downstream.
+        val sel = node.textSelectionStart.coerceIn(0, text.length)
         curPkg = pkg; curText = text; curSel = sel
 
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
@@ -170,10 +264,11 @@ class ExpansionService : AccessibilityService() {
             val trigger = text[sel - 1]
             val (word, start) = wordBefore(text, sel - 1)
             if (word.isNotEmpty()) {
-                val p = db.findByShortcut(word)
+                val p = findShortcut(word)
                 if (p != null && eff(p.oTrigger, prefs.expandOnTrigger)) {
                     if (p.kind == 1) { showChooser(p, node, start, sel - 1, pkg, trigger); return }
                     if (p.kind == 2) { runAction(node, p, start, sel, start + word.length + 1, pkg); return }
+                    if (p.kind == 3) { expandImage(node, p, start, sel, pkg); return }
                     expand(node, p, typed = word, start = start, end = sel, trigger = trigger, pkg = pkg)
                     return
                 }
@@ -181,7 +276,7 @@ class ExpansionService : AccessibilityService() {
                 if (prefs.withinWords) {
                     for (len in word.length - 1 downTo 2) {
                         val suffix = word.substring(word.length - len)
-                        val sp = db.findByShortcut(suffix) ?: continue
+                        val sp = findShortcut(suffix) ?: continue
                         if (sp.kind != 0) continue
                         if (!eff(sp.oWithinWords, prefs.withinWords)) continue
                         if (!eff(sp.oTrigger, prefs.expandOnTrigger)) continue
@@ -194,7 +289,7 @@ class ExpansionService : AccessibilityService() {
         // No trigger: instant expansion, or a preview waiting for a tap.
         val (word, start) = wordBefore(text, sel)
         if (word.isEmpty()) { hidePreview(); pending = null; return }
-        val p = db.findByShortcut(word)
+        val p = findShortcut(word)
         if (p != null) {
             if (p.kind == 0 && eff(p.oInstant, prefs.instantDefault)) {
                 expand(node, p, typed = word, start = start, end = sel, trigger = null, pkg = pkg)
@@ -203,12 +298,18 @@ class ExpansionService : AccessibilityService() {
             if (prefs.previewEnabled) {
                 pending = p; pendingTyped = word
                 showPreview(p)
+            } else {
+                // Nothing will be drawn for this word; a chip drawn for the
+                // previous word must not survive into a state it no longer
+                // describes.
+                pending = null
+                hidePreview()
             }
             return
         }
         pending = null
         if (prefs.suggestionsEnabled && word.length >= 2) {
-            val s = db.suggestionsFor(word, prefs.suggestionMax)
+            val s = suggestions(word, prefs.suggestionMax)
             if (s.isNotEmpty()) { showSuggestionChip(s, word); return }
         }
         hidePreview()
@@ -233,8 +334,14 @@ class ExpansionService : AccessibilityService() {
             insertion += " "
             if (cursorInBody < 0) cursorOffset += 1
         }
-        val before = curText
-        val newText = before.substring(0, start) + insertion + before.substring(end.coerceAtMost(before.length))
+        // The text is read from the field at the moment of the act, never
+        // from the snapshot the surface was drawn against: between the
+        // drawing and the tap the user may have typed on, switched fields
+        // or switched apps, and splicing stale offsets into a live field
+        // writes the wrong text into the wrong place.
+        val before = node.text?.toString() ?: return
+        if (start < 0 || end < start || end > before.length) return
+        val newText = before.substring(0, start) + insertion + before.substring(end)
         val newSel = start + cursorOffset
         lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
             UndoState(pkg, before, newText, start + typed.length + if (trigger != null) 1 else 0, System.currentTimeMillis())
@@ -244,6 +351,76 @@ class ExpansionService : AccessibilityService() {
             noteSuccess(pkg, p.id); showUndoChip(); return
         }
         prefs.noteFailure(pkg)
+    }
+
+    // --------------------------------------------------------------- images
+
+    /**
+     * An image shortcut typed: the picture goes on the clipboard as a
+     * content Uri (with a read grant for the app in front), the typed
+     * shortcut is selected, and a paste replaces it with the image. The
+     * user's own clipboard comes back right after, guarded by the same
+     * one-time label the text road uses. There is no text to verify
+     * against, so the paste action's own answer is the verdict, and a
+     * field that refuses images is remembered as a failure for that app.
+     */
+    private fun expandImage(
+        node: AccessibilityNodeInfo, p: Phrase, start: Int, end: Int, pkg: String
+    ) {
+        hidePreview(); hidePanel()
+        expandImageAt(node, p, start.coerceAtLeast(0), end.coerceAtLeast(start), pkg)
+    }
+
+    /** An image tapped in the assistant: paste it into the field it came from. */
+    private fun pasteImageOnTarget(p: Phrase) {
+        val resolved = resolveTargetNode() ?: run {
+            assistantTarget?.let { prefs.noteFailure(it.pkg) }
+            showPanelMessage("The image was not pasted", "That field could not be reached. Tap the field, then open the assistant again.")
+            return
+        }
+        val (node, target) = resolved
+        val cur = node.text?.toString() ?: ""
+        var sel = node.textSelectionStart
+        var selEnd = node.textSelectionEnd
+        if (target != null && cur == target.text) { sel = target.sel; selEnd = target.selEnd }
+        if (sel < 0) { sel = cur.length; selEnd = cur.length }
+        sel = sel.coerceIn(0, cur.length)
+        selEnd = selEnd.coerceIn(sel, cur.length)
+        val proxy = Phrase()
+        proxy.id = p.id; proxy.phrase = p.phrase; proxy.kind = 3
+        expandImageAt(node, proxy, sel, selEnd, target?.pkg ?: curPkg)
+    }
+
+    private fun expandImageAt(
+        node: AccessibilityNodeInfo, p: Phrase, start: Int, end: Int, pkg: String
+    ) {
+        if (!Images.exists(this, p.phrase)) { prefs.noteFailure(pkg); return }
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val saved = try { cm.primaryClip } catch (_: Exception) { null }
+        val uri = Images.uriFor(this, p.phrase)
+        val token = "lemma-img:" + System.nanoTime()
+        try {
+            grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            cm.setPrimaryClip(ClipData.newUri(contentResolver, token, uri))
+        } catch (_: Exception) {
+            prefs.noteFailure(pkg)
+            return
+        }
+        val selArgs = Bundle()
+        selArgs.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
+        selArgs.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
+        val selected = try { node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs) } catch (_: Exception) { false }
+        val pasted = selected && try { node.performAction(AccessibilityNodeInfo.ACTION_PASTE) } catch (_: Exception) { false }
+        handler.postDelayed({
+            try {
+                val nowLabel = cm.primaryClipDescription?.label?.toString()
+                if (nowLabel == token) {
+                    if (saved != null) cm.setPrimaryClip(saved) else cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                }
+                revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {}
+        }, 1200)
+        if (pasted) noteSuccess(pkg, p.id) else prefs.noteFailure(pkg)
     }
 
     // --------------------------------------------------------------- actions
@@ -330,21 +507,18 @@ class ExpansionService : AccessibilityService() {
 
     /** An action tapped in the assistant: run it on the field it came from. */
     private fun runActionOnTarget(p: Phrase) {
-        var node = focusedEditNode()
-        val target = assistantTarget
-        if (node != null && target != null && System.currentTimeMillis() - target.at < 120_000) {
-            val focusedText = node.text?.toString() ?: ""
-            if (focusedText != target.text) {
-                val root = rootInActiveWindow
-                val recovered = if (root != null) findEditableByText(root, target.text) else null
-                if (recovered != null) node = recovered
-            }
+        val resolved = resolveTargetNode()
+        if (resolved == null) {
+            assistantTarget?.let { prefs.noteFailure(it.pkg) }
+            showPanelMessage("The action did not run", "That field could not be reached. Tap the field, then open the assistant again.")
+            return
         }
-        if (node == null) { if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg); return }
+        val (node, target) = resolved
+        val pkg = target?.pkg ?: curPkg
         val cur = node.text?.toString() ?: ""
         var sel = node.textSelectionStart
         var selEnd = node.textSelectionEnd
-        if (target != null && cur == target.text && System.currentTimeMillis() - target.at < 120_000) {
+        if (target != null && cur == target.text) {
             sel = target.sel; selEnd = target.selEnd
         }
         if (sel < 0) { sel = cur.length; selEnd = cur.length }
@@ -354,11 +528,11 @@ class ExpansionService : AccessibilityService() {
         if (ok) {
             val after = node.text?.toString() ?: cur
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
-                UndoState(curPkg, cur, after, sel, System.currentTimeMillis())
+                UndoState(pkg, cur, after, sel, System.currentTimeMillis())
             else null
-            noteSuccess(curPkg, p.id)
+            noteSuccess(pkg, p.id)
             showUndoChip()
-        } else if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg)
+        } else if (pkg.isNotEmpty()) prefs.noteFailure(pkg)
     }
 
     private fun setText(node: AccessibilityNodeInfo, newText: String, newSel: Int): Boolean {
@@ -384,7 +558,14 @@ class ExpansionService : AccessibilityService() {
     ): Boolean {
         val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         val saved = try { cm.primaryClip } catch (_: Exception) { null }
-        cm.setPrimaryClip(ClipData.newPlainText("lemma", insertion))
+        // The clip carries a one-time label, so the delayed restore can
+        // prove the clipboard still holds what THIS call put there before
+        // giving the user's clip back. Until 1.6 the restore fired blind:
+        // a copy made inside the window was overwritten by the old clip,
+        // and the function reported the paste action's word as success
+        // even when its own verification said the text never landed.
+        val token = "lemma:" + System.nanoTime()
+        cm.setPrimaryClip(ClipData.newPlainText(token, insertion))
         val selArgs = Bundle()
         selArgs.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
         selArgs.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
@@ -392,15 +573,18 @@ class ExpansionService : AccessibilityService() {
         val pasted = selected && try { node.performAction(AccessibilityNodeInfo.ACTION_PASTE) } catch (_: Exception) { false }
         handler.postDelayed({
             try {
-                if (saved != null) cm.setPrimaryClip(saved) else cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                val nowLabel = cm.primaryClipDescription?.label?.toString()
+                if (nowLabel == token) {
+                    if (saved != null) cm.setPrimaryClip(saved) else cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                }
             } catch (_: Exception) {}
         }, 700)
-        if (pasted) {
-            node.refresh()
-            val after = node.text?.toString() ?: ""
-            if (after.contains(insertion.trim())) { setSelection(node, newSel); return true }
-        }
-        return pasted
+        if (!pasted) return false
+        node.refresh()
+        val after = node.text?.toString() ?: ""
+        val landed = after.contains(insertion.trim())
+        if (landed) setSelection(node, newSel)
+        return landed
     }
 
     /**
@@ -436,40 +620,64 @@ class ExpansionService : AccessibilityService() {
     }
 
     private fun noteSuccess(pkg: String, phraseId: Long? = null) {
-        prefs.lastExpansionAt = System.currentTimeMillis()
-        prefs.lastExpansionApp = pkg
-        prefs.expansionsTotal = prefs.expansionsTotal + 1
-        if (phraseId != null) db.markUsed(phraseId)
+        // One atomic write for the visible facts; the usage counter goes
+        // to the background executor, off the engine's main thread.
+        prefs.noteExpansion(pkg)
+        if (phraseId != null) {
+            val id = phraseId
+            try { io.execute { try { db.markUsed(id) } catch (_: Exception) {} } } catch (_: Exception) {}
+        }
     }
 
-    private fun findEditableByText(node: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? {
-        if (node.isEditable && node.text?.toString() == text) return node
+    private fun findEditableByText(node: AccessibilityNodeInfo, text: String, pkg: String): AccessibilityNodeInfo? {
+        if (node.isEditable && node.text?.toString() == text &&
+            (pkg.isEmpty() || node.packageName?.toString() == pkg)
+        ) return node
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            findEditableByText(child, text)?.let { return it }
+            findEditableByText(child, text, pkg)?.let { return it }
         }
         return null
     }
 
-    /** Insert arbitrary text into the currently focused field (assistant / chooser). */
-    private fun insertIntoField(text: String, phraseId: Long? = null) {
-        var node = focusedEditNode()
+    /**
+     * The field an assistant tap belongs to, proven rather than assumed:
+     * the focused field if it still holds the snapshot's text, else the
+     * editable in the snapshot's own app whose text matches exactly.
+     * Until 1.6 the recovery matched the first field with equal text in
+     * any app (two empty fields were interchangeable), and success and
+     * failure were booked against whatever app the last event touched.
+     */
+    private fun resolveTargetNode(): Pair<AccessibilityNodeInfo, TargetSnapshot?>? {
+        var node = focusedEditNode() ?: return null
         val target = assistantTarget
-        if (node != null && target != null && System.currentTimeMillis() - target.at < 120_000) {
+        if (target != null && System.currentTimeMillis() - target.at < 120_000) {
             val focusedText = node.text?.toString() ?: ""
-            if (focusedText != target.text) {
-                // The panel moved the focus; recover the field it came from by
-                // the exact text it held when the assistant opened.
+            val focusedPkg = node.packageName?.toString() ?: ""
+            if (focusedText != target.text || focusedPkg != target.pkg) {
                 val root = rootInActiveWindow
-                val recovered = if (root != null) findEditableByText(root, target.text) else null
+                val recovered = if (root != null) findEditableByText(root, target.text, target.pkg) else null
                 if (recovered != null) node = recovered
+                else if (focusedPkg != target.pkg) return null
             }
         }
-        if (node == null) { if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg); return }
+        return node to target
+    }
+
+    /** Insert arbitrary text into the field the assistant was opened for. */
+    private fun insertIntoField(text: String, phraseId: Long? = null) {
+        val resolved = resolveTargetNode()
+        if (resolved == null) {
+            assistantTarget?.let { prefs.noteFailure(it.pkg) }
+            showPanelMessage("The text was not inserted", "That field could not be reached. Tap the field, then open the assistant again.")
+            return
+        }
+        val (node, target) = resolved
+        val pkg = target?.pkg ?: curPkg
         val cur = node.text?.toString() ?: ""
         var sel = node.textSelectionStart
         var selEnd = node.textSelectionEnd
-        if (target != null && cur == target.text && (sel < 0 || System.currentTimeMillis() - target.at < 120_000)) {
+        if (target != null && cur == target.text) {
             sel = target.sel; selEnd = target.selEnd
         }
         if (sel < 0) { sel = cur.length; selEnd = cur.length }
@@ -478,26 +686,29 @@ class ExpansionService : AccessibilityService() {
         val (body, cursorInBody) = Variables.apply(text, this)
         val newText = cur.substring(0, sel) + body + cur.substring(selEnd)
         val newSel = sel + if (cursorInBody >= 0) cursorInBody else body.length
-        val ok = tryReplace(node, curPkg, newText, newSel, sel, selEnd, body)
-        if (ok) noteSuccess(curPkg, phraseId)
-        else if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg)
+        val ok = tryReplace(node, pkg, newText, newSel, sel, selEnd, body)
+        if (ok) noteSuccess(pkg, phraseId)
+        else if (pkg.isNotEmpty()) prefs.noteFailure(pkg)
     }
 
     // ---------------------------------------------------------------- overlays
 
     private fun card(): LinearLayout {
         // Every overlay is built here, so every overlay wears the theme the
-        // user chose, read fresh at the moment the surface is born.
+        // user chose, read fresh at the moment the surface is born. The
+        // geometry is the app's own, in dp: until 1.6 the overlays were a
+        // second design system in raw pixels (radius 36, padding 28/20,
+        // widths 760/820), tuned on one phone and wrong on every other.
         if (::prefs.isInitialized) Ui.applyTheme(Themes.byId(prefs.themeId))
         val lay = LinearLayout(this)
         lay.orientation = LinearLayout.VERTICAL
         val bg = GradientDrawable()
         bg.setColor(Ui.CARD)
         if (::prefs.isInitialized) bg.alpha = (prefs.overlayOpacity.coerceIn(50, 100) * 255) / 100
-        bg.cornerRadius = 36f
-        bg.setStroke(2, Ui.STROKE)
+        bg.cornerRadius = Ui.dp(this, 16).toFloat()
+        bg.setStroke(Ui.dp(this, 1), Ui.STROKE)
         lay.background = bg
-        lay.setPadding(28, 20, 28, 20)
+        lay.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12))
         return lay
     }
 
@@ -505,18 +716,42 @@ class ExpansionService : AccessibilityService() {
     private fun sep(parent: LinearLayout) {
         val v = View(this)
         v.setBackgroundColor(Ui.STROKE)
-        v.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2)
+        v.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 1))
         parent.addView(v)
     }
 
-    private fun row(text: String, size: Float = 16f, bold: Boolean = false): TextView {
+    private fun row(text: String, size: Float = 15f, bold: Boolean = false): TextView {
         val tv = TextView(this)
         tv.text = text
         tv.textSize = size
         tv.setTextColor(Ui.TEXT)
         if (bold) tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
-        tv.setPadding(10, 14, 10, 14)
+        tv.setPadding(Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12))
+        tv.contentDescription = text
         return tv
+    }
+
+    /** The one truncation rule for every floating surface: cut, and say so. */
+    private fun ellip(s: String, max: Int): String {
+        val flat = s.replace('\n', ' ')
+        return if (flat.length > max) flat.take(max) + "…" else flat
+    }
+
+    /** A panel row answers the finger too: a pressed tint, like the app's rows. */
+    private fun pressableRow(tv: TextView) {
+        val pressed = GradientDrawable()
+        pressed.setColor(Ui.pressedTintOf(Ui.GOLD))
+        pressed.cornerRadius = Ui.dp(this, 8).toFloat()
+        val states = android.graphics.drawable.StateListDrawable()
+        states.addState(intArrayOf(android.R.attr.state_pressed), pressed)
+        states.addState(intArrayOf(), android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        tv.background = states
+    }
+
+    /** Panel width: the screen minus its margins, never a tuned constant. */
+    private fun panelWidth(): Int {
+        val screen = resources.displayMetrics.widthPixels
+        return (screen - Ui.dp(this, 32)).coerceAtLeast(Ui.dp(this, 200))
     }
 
     private fun overlayParams(width: Int, focusable: Boolean, anchorToField: Boolean = false): WindowManager.LayoutParams {
@@ -532,40 +767,59 @@ class ExpansionService : AccessibilityService() {
             val screenH = resources.displayMetrics.heightPixels
             lp.gravity = Gravity.TOP or Gravity.START
             lp.x = b.left.coerceAtLeast(0)
-            lp.y = if (b.bottom + 240 < screenH) b.bottom + 16 else (b.top - 220).coerceAtLeast(0)
+            lp.y = if (b.bottom + Ui.dp(this, 200) < screenH) b.bottom + Ui.dp(this, 8)
+                   else (b.top - Ui.dp(this, 84)).coerceAtLeast(0)
             return lp
         }
         when (position) {
             1 -> { lp.gravity = Gravity.CENTER; lp.y = 0 }
-            2 -> { lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; lp.y = 140 }
-            else -> { lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; lp.y = 260 }
+            2 -> { lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; lp.y = Ui.dp(this, 48) }
+            else -> { lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; lp.y = Ui.dp(this, 88) }
         }
         return lp
+    }
+
+    /** A window that could not be shown is a fact Survival must confess. */
+    private fun addOverlay(view: View, lp: WindowManager.LayoutParams): Boolean {
+        return try {
+            wm?.addView(view, lp)
+            true
+        } catch (_: Exception) {
+            if (::prefs.isInitialized) prefs.noteOverlayFailure()
+            false
+        }
     }
 
     private fun showPreview(p: Phrase) {
         hidePreview()
         val lay = card()
-        val flat = p.phrase.replace('\n', ' ')
-        val shown = if (flat.length > 60) flat.take(60) + "…" else flat
         val label = when (p.kind) {
-            1 -> "${p.shortcut}  ·  list…"
+            1 -> "${p.shortcut}  ·  list · ${bookListCounts[p.id] ?: db.listItems(p.id).size}"
             2 -> "${p.shortcut}  →  action · ${Actions.decode(p.phrase).size} steps"
-            else -> "${p.shortcut}  →  $shown"
+            3 -> "${p.shortcut}  →  image"
+            else -> "${p.shortcut}  →  ${ellip(p.phrase, 60)}"
         }
         val tv = row(label, 15f, bold = true)
         tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener {
+            // The tap acts on the field as it is NOW: the word is re-read
+            // from the node and must still be this shortcut, or the tap
+            // belongs to a state that no longer exists and does nothing.
             val node = focusedEditNode() ?: return@setOnClickListener
-            val (word, start) = wordBefore(curText, curSel)
-            if (word.isNotEmpty()) {
-                if (p.kind == 1) showChooser(p, node, start, curSel, curPkg)
-                else if (p.kind == 2) runAction(node, p, start, curSel, start + word.length, curPkg)
-                else expand(node, p, word, start, curSel, null, curPkg)
+            val pkg = node.packageName?.toString() ?: return@setOnClickListener
+            val text = node.text?.toString() ?: return@setOnClickListener
+            val sel = node.textSelectionStart.coerceIn(0, text.length)
+            val (word, start) = wordBefore(text, sel)
+            if (word.isEmpty() || !word.equals(p.shortcut, ignoreCase = true)) return@setOnClickListener
+            when (p.kind) {
+                1 -> showChooser(p, node, start, sel, pkg)
+                2 -> runAction(node, p, start, sel, start + word.length, pkg)
+                3 -> expandImage(node, p, start, sel, pkg)
+                else -> expand(node, p, word, start, sel, null, pkg)
             }
         }
         lay.addView(tv)
-        try { wm?.addView(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true)) } catch (_: Exception) { return }
+        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true))) return
         previewView = lay
         schedulePreviewHide()
     }
@@ -573,36 +827,47 @@ class ExpansionService : AccessibilityService() {
     /**
      * After a successful insertion, the preview slot does not vanish: for
      * the preview window it offers the undo where the eye already is.
+     * The chip is part of the preview system, so the preview switch
+     * governs it too.
      */
     private fun showUndoChip() {
         if (lastUndo == null) return
+        if (!prefs.previewEnabled) return
         hidePreview()
         val lay = card()
         val tv = row("Inserted  ·  tap to undo", 15f, bold = true)
         tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener { undoNow() }
         lay.addView(tv)
-        try { wm?.addView(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true)) } catch (_: Exception) { return }
+        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true))) return
         previewView = lay
         schedulePreviewHide()
     }
 
     private fun undoNow() {
         val u = lastUndo ?: return
-        if (System.currentTimeMillis() - u.at > 30_000) return
+        if (System.currentTimeMillis() - u.at > 30_000) { lastUndo = null; return }
         val node = focusedEditNode() ?: return
         hidePreview()
+        // Proven before it writes: the field in front must be the field the
+        // expansion happened in, still holding the expansion's text. Until
+        // 1.6 the undo wrote the old text into whatever field happened to
+        // be focused, in whatever app.
+        val nodePkg = node.packageName?.toString() ?: ""
+        if (nodePkg != u.pkg) return
+        if (node.text?.toString() != u.afterText) { lastUndo = null; return }
         if (setText(node, u.beforeText, u.beforeSel)) lastUndo = null
     }
 
     private fun showSuggestionChip(matches: List<Phrase>, word: String) {
         hidePreview()
         val lay = card()
-        val tv = row("⌕  ${matches.size} shortcuts for “$word”", 15f, bold = true)
+        val noun = if (matches.size == 1) "shortcut" else "shortcuts"
+        val tv = row("${matches.size} $noun for “$word”", 15f, bold = true)
         tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener { showSuggestionList(matches) }
         lay.addView(tv)
-        try { wm?.addView(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true)) } catch (_: Exception) { return }
+        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true))) return
         previewView = lay
         schedulePreviewHide()
     }
@@ -614,6 +879,18 @@ class ExpansionService : AccessibilityService() {
         handler.postDelayed(r, (prefs.previewSeconds * 1000).toLong())
     }
 
+    private var panelHideRunnable: Runnable? = null
+
+    private fun schedulePanelHide() {
+        panelHideRunnable?.let { handler.removeCallbacks(it) }
+        val r = Runnable { hidePanel() }
+        panelHideRunnable = r
+        // A chooser left open is a stranger in the next app and a trap for
+        // stale offsets; it gets a generous but finite life. (The assistant
+        // is exempt: it is read and searched, and it dies on window change.)
+        handler.postDelayed(r, 45_000)
+    }
+
     private fun showPanel(title: String, items: List<String>, onPick: (Int) -> Unit) {
         hidePanel(); hidePreview()
         val lay = card()
@@ -622,36 +899,63 @@ class ExpansionService : AccessibilityService() {
         val inner = LinearLayout(this); inner.orientation = LinearLayout.VERTICAL
         items.forEachIndexed { i, item ->
             if (i > 0) sep(inner)
-            val tv = row(item, 16f)
+            val tv = row(item, 15f)
+            pressableRow(tv)
             tv.setOnClickListener { hidePanel(); onPick(i) }
             inner.addView(tv)
         }
         scroll.addView(inner)
-        scroll.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 520)
+        scroll.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 280))
         lay.addView(scroll)
+        sep(lay)
         val close = row("Close", 14f)
+        close.setTextColor(Ui.MUTED)
+        close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
-        try { wm?.addView(lay, overlayParams(760, false)) } catch (_: Exception) { return }
+        if (!addOverlay(lay, overlayParams(panelWidth(), false))) return
         panelView = lay
+        schedulePanelHide()
+    }
+
+    /** A panel that only has something to say: a title, one line, Close. */
+    private fun showPanelMessage(title: String, message: String) {
+        hidePanel(); hidePreview()
+        val lay = card()
+        lay.addView(row(title, 15f, bold = true).apply { setTextColor(Ui.GOLD) })
+        lay.addView(row(message, 14f))
+        sep(lay)
+        val close = row("Close", 14f)
+        close.setTextColor(Ui.MUTED)
+        close.gravity = android.view.Gravity.CENTER
+        close.setOnClickListener { hidePanel() }
+        lay.addView(close)
+        if (!addOverlay(lay, overlayParams(panelWidth(), false, anchorToField = true))) return
+        panelView = lay
+        schedulePanelHide()
     }
 
     private fun showSuggestionList(matches: List<Phrase>) {
         val items = matches.map {
             when (it.kind) {
-                1 -> "${it.shortcut}  ·  list"
+                1 -> "${it.shortcut}  ·  list · ${bookListCounts[it.id] ?: 0}"
                 2 -> "${it.shortcut}  ·  action · ${Actions.decode(it.phrase).size} steps"
-                else -> "${it.shortcut}  →  ${it.phrase.replace('\n', ' ').take(50)}"
+                3 -> "${it.shortcut}  ·  image"
+                else -> "${it.shortcut}  →  ${ellip(it.phrase, 50)}"
             }
         }
         showPanel("Suggestions", items) { i ->
             val node = focusedEditNode() ?: return@showPanel
-            val (word, start) = wordBefore(curText, curSel)
+            val pkg = node.packageName?.toString() ?: return@showPanel
+            val text = node.text?.toString() ?: return@showPanel
+            val sel = node.textSelectionStart.coerceIn(0, text.length)
+            val (word, start) = wordBefore(text, sel)
             if (word.isNotEmpty()) {
                 val p = matches[i]
-                if (p.kind == 1) showChooser(p, node, start, curSel, curPkg)
-                else if (p.kind == 2) runAction(node, p, start, curSel, start + word.length, curPkg)
-                else expand(node, p, word, start, curSel, null, curPkg)
+                if (p.kind == 1) showChooser(p, node, start, sel, pkg)
+                else if (p.kind == 2) runAction(node, p, start, sel, start + word.length, pkg)
+                else if (p.kind == 3) expandImage(node, p, start, sel, pkg)
+                else expand(node, p, word, start, sel, null, pkg)
             }
         }
     }
@@ -661,7 +965,12 @@ class ExpansionService : AccessibilityService() {
         trigger: Char? = null
     ) {
         val items = db.listItems(p.id)
-        if (items.isEmpty()) return
+        if (items.isEmpty()) {
+            // A list with no items used to answer its shortcut with total
+            // silence: the trigger typed, nothing happened, nothing said.
+            showPanelMessage(p.shortcut, "This list is empty. Add its items in the Lemma app.")
+            return
+        }
         val capturedStart = start
         // A typed trigger is consumed and re-appended to the chosen item
         // below; without this the field would keep its own copy as well.
@@ -689,9 +998,13 @@ class ExpansionService : AccessibilityService() {
                 insertion += " "
                 if (cursorInBody < 0) cursorOffset += 1
             }
-            val before = n.text?.toString() ?: curText
+            val before = n.text?.toString() ?: return@showPanel
             val s = capturedStart.coerceIn(0, before.length)
             val e = capturedEnd.coerceIn(s, before.length)
+            // The captured range must still hold the shortcut that opened
+            // this chooser; if the field moved on while the panel was up,
+            // the pick belongs to a state that no longer exists.
+            if (!before.substring(s, e).contains(p.shortcut, ignoreCase = true)) return@showPanel
             val newText = before.substring(0, s) + insertion + before.substring(e)
             val newSel = s + cursorOffset
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
@@ -715,10 +1028,10 @@ class ExpansionService : AccessibilityService() {
             if (e < s) e = s
             TargetSnapshot(curPkg, t, s, e, System.currentTimeMillis())
         } else null
-        // An honest clipboard moment: the assistant is open, so the current
-        // clipboard can be read; keep a copy for later.
-        val clipNow = Variables.clipboardText(this)
-        if (clipNow.isNotBlank()) prefs.addClip(clipNow)
+        // The clipboard is saved only when the user asks (the row below).
+        // Until 1.6 every opening silently archived whatever was on the
+        // clipboard, passwords and one-time codes included, into copies
+        // that could never be deleted.
         val lay = card()
         lay.addView(row("Lemma assistant", 16f, bold = true).apply { setTextColor(Ui.GOLD) })
         val search = EditText(this)
@@ -728,28 +1041,28 @@ class ExpansionService : AccessibilityService() {
         search.textSize = 15f
         val searchBg = GradientDrawable()
         searchBg.setColor(Ui.SUNKEN)
-        searchBg.cornerRadius = 24f
-        searchBg.setStroke(2, Ui.STROKE)
+        searchBg.cornerRadius = Ui.dp(this, 12).toFloat()
+        searchBg.setStroke(Ui.dp(this, 1), Ui.STROKE)
         search.background = searchBg
-        search.setPadding(24, 16, 24, 16)
+        search.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10))
         lay.addView(search)
         val scroll = ScrollView(this)
         val inner = LinearLayout(this); inner.orientation = LinearLayout.VERTICAL
         scroll.addView(inner)
-        scroll.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 560)
+        scroll.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 320))
         lay.addView(scroll)
         fun fill(list: List<Phrase>, query: String = "") {
             inner.removeAllViews()
             var firstRow = true
-            fun addRow(tv: TextView) {
+            fun addRow(v: View) {
                 if (!firstRow) sep(inner)
                 firstRow = false
-                inner.addView(tv)
+                inner.addView(v)
             }
             if (query.isEmpty()) {
                 val clip = Variables.clipboardText(this)
                 if (clip.isNotBlank()) {
-                    val tv = row("Clipboard  →  ${clip.replace('\n', ' ').take(50)}", 16f)
+                    val tv = row("Clipboard  →  ${ellip(clip, 50)}", 15f)
                     tv.setTextColor(Ui.GOLD)
                     tv.setOnClickListener {
                         hidePanel()
@@ -765,31 +1078,67 @@ class ExpansionService : AccessibilityService() {
                 }
                 for (saved in prefs.clipHistory()) {
                     if (saved == clip) continue
-                    val tv = row("Saved copy  →  ${saved.replace('\n', ' ').take(50)}", 15f)
+                    val tv = row("Saved copy  →  ${ellip(saved, 50)}", 15f)
                     tv.setOnClickListener {
                         hidePanel()
                         handler.postDelayed({ insertIntoField(saved) }, 40)
                     }
+                    // A saved copy can be removed: hold the row.
+                    tv.setOnLongClickListener {
+                        prefs.removeClip(saved)
+                        fill(db.allPhrases())
+                        true
+                    }
+                    tv.contentDescription = "Saved copy. Hold to remove it."
                     addRow(tv)
                 }
             }
             for (p in list) {
                 val pin = if (p.pinned == 1) "★  " else ""
-                val label = when (p.kind) {
-                    1 -> "$pin${p.shortcut}  ·  list"
-                    2 -> "$pin${p.shortcut}  ·  action · ${Actions.decode(p.phrase).size} steps"
-                    else -> "$pin${p.shortcut}  →  ${p.phrase.replace('\n', ' ').take(50)}"
+                if (p.kind == 3) {
+                    // An image row carries its picture: a thumbnail at the
+                    // left, the shortcut beside it.
+                    val host = LinearLayout(this)
+                    host.orientation = LinearLayout.HORIZONTAL
+                    host.gravity = android.view.Gravity.CENTER_VERTICAL
+                    val iv = android.widget.ImageView(this)
+                    try {
+                        val bmp = android.graphics.BitmapFactory.decodeFile(Images.file(this, p.phrase).absolutePath)
+                        if (bmp != null) iv.setImageBitmap(bmp)
+                    } catch (_: Exception) {}
+                    val ilp = LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40))
+                    ilp.rightMargin = Ui.dp(this, 10)
+                    host.addView(iv, ilp)
+                    val tv = row("$pin${p.shortcut}  ·  image", 15f)
+                    tv.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12))
+                    host.addView(tv)
+                    host.setOnClickListener {
+                        hidePanel()
+                        handler.postDelayed({ pasteImageOnTarget(p) }, 40)
+                    }
+                    addRow(host)
+                    continue
                 }
-                val tv = row(label, 16f)
+                val label = when (p.kind) {
+                    1 -> "$pin${p.shortcut}  ·  list · ${bookListCounts[p.id] ?: db.listItems(p.id).size}"
+                    2 -> "$pin${p.shortcut}  ·  action · ${Actions.decode(p.phrase).size} steps"
+                    else -> "$pin${p.shortcut}  →  ${ellip(p.phrase, 50)}"
+                }
+                val tv = row(label, 15f)
+                pressableRow(tv)
                 tv.setOnClickListener {
                     hidePanel()
                     if (p.kind == 2) {
                         handler.postDelayed({ runActionOnTarget(p) }, 40)
                     } else if (p.kind == 1) {
                         val items = db.listItems(p.id)
-                        val shown = items.map { it.replace('\n', ' ') }
-                        showPanel(p.shortcut, shown) { i ->
-                            handler.postDelayed({ insertIntoField(items[i], p.id) }, 40)
+                        if (items.isEmpty()) {
+                            showPanelMessage(p.shortcut, "This list is empty. Add its items in the Lemma app.")
+                        } else {
+                            val shown = items.map { ellip(it, 60) }
+                            showPanel(p.shortcut, shown) { i ->
+                                handler.postDelayed({ insertIntoField(items[i], p.id) }, 40)
+                            }
                         }
                     } else {
                         handler.postDelayed({ insertIntoField(p.phrase, p.id) }, 40)
@@ -797,9 +1146,18 @@ class ExpansionService : AccessibilityService() {
                 }
                 addRow(tv)
             }
-            if (list.isEmpty()) addRow(row("No phrases yet. Create them in the Lemma app.", 14f))
+            if (list.isEmpty()) {
+                // Two different facts, two different sentences: an empty
+                // library is not a failed search.
+                addRow(row(
+                    if (query.isEmpty()) "No phrases yet. Create them in the Lemma app."
+                    else "Nothing matches “$query”.",
+                    14f
+                ))
+            }
         }
-        fill(db.allPhrases())
+        ensureBook()
+        fill(bookAll)
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) {
                 val q = s?.toString()?.trim() ?: ""
@@ -813,15 +1171,18 @@ class ExpansionService : AccessibilityService() {
         val target = assistantTarget
         if (target != null) {
             val (partial, _) = wordBefore(target.text, target.sel)
-            if (partial.isNotEmpty() && db.findByShortcut(partial) == null) {
+            if (partial.isNotEmpty() && findShortcut(partial) == null) {
                 search.setText(partial)
                 search.setSelection(partial.length)
             }
         }
+        sep(lay)
         val close = row("Close", 14f)
+        close.setTextColor(Ui.MUTED)
+        close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
-        try { wm?.addView(lay, overlayParams(820, true, anchorToField = true)) } catch (_: Exception) { return }
+        if (!addOverlay(lay, overlayParams(panelWidth(), true, anchorToField = true))) return
         panelView = lay
     }
 
@@ -831,6 +1192,8 @@ class ExpansionService : AccessibilityService() {
     }
 
     private fun hidePanel() {
+        panelHideRunnable?.let { handler.removeCallbacks(it) }
+        panelHideRunnable = null
         panelView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
         panelView = null
     }

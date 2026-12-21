@@ -10,29 +10,39 @@ import java.util.Locale
 object Variables {
     const val CURSOR = "{cursor}"
 
-    val TOKENS: List<Pair<String, String>> = listOf(
-        "{cursor}" to "Cursor lands here",
-        "{clipboard}" to "Clipboard contents",
-        "{date}" to "Date, 2026-11-28",
-        "{time}" to "Time, 14:30",
-        "{datetime}" to "Date and time",
-        "{date:MM/dd/yyyy}" to "Date, your own format",
-        "{time:h:mm a}" to "Time, your own format",
-        "{datetime:EEE, MMM d}" to "Date and time, your own format",
-        "{day}" to "Day of month, 28",
-        "{dayname}" to "Day name, Saturday",
-        "{dayshort}" to "Day name, short",
-        "{month}" to "Month, 11",
-        "{monthname}" to "Month name, November",
-        "{monthshort}" to "Month name, short",
-        "{year}" to "Year, 2026",
-        "{yy}" to "Year, 26",
-        "{hour24}" to "Hour, 14",
-        "{hour12}" to "Hour, 2",
-        "{ampm}" to "AM / PM",
-        "{min}" to "Minutes, 30",
-        "{sec}" to "Seconds, 05"
-    )
+    // The examples are computed from today, every time: until 1.6 they
+    // were frozen strings from the day the file was written ("Date,
+    // 2026-11-28" on every day after), leftover scaffolding on a live
+    // surface.
+    val TOKENS: List<Pair<String, String>>
+        get() {
+            val now = Date()
+            val cal = Calendar.getInstance()
+            fun fmt(p: String) = SimpleDateFormat(p, Locale.getDefault()).format(now)
+            return listOf(
+                "{cursor}" to "Cursor lands here",
+                "{clipboard}" to "Clipboard contents",
+                "{date}" to "Date, ${fmt("yyyy-MM-dd")}",
+                "{time}" to "Time, ${fmt("HH:mm")}",
+                "{datetime}" to "Date and time",
+                "{date:MM/dd/yyyy}" to "Date, your own format",
+                "{time:h:mm a}" to "Time, your own format",
+                "{datetime:EEE, MMM d}" to "Date and time, your own format",
+                "{day}" to "Day of month, ${cal.get(Calendar.DAY_OF_MONTH)}",
+                "{dayname}" to "Day name, ${fmt("EEEE")}",
+                "{dayshort}" to "Day name, short",
+                "{month}" to "Month, ${cal.get(Calendar.MONTH) + 1}",
+                "{monthname}" to "Month name, ${fmt("MMMM")}",
+                "{monthshort}" to "Month name, short",
+                "{year}" to "Year, ${cal.get(Calendar.YEAR)}",
+                "{yy}" to "Year, ${fmt("yy")}",
+                "{hour24}" to "Hour, ${fmt("HH")}",
+                "{hour12}" to "Hour, ${fmt("h")}",
+                "{ampm}" to "AM / PM",
+                "{min}" to "Minutes, ${fmt("mm")}",
+                "{sec}" to "Seconds, ${fmt("ss")}"
+            )
+        }
 
     /** Expand every token except {cursor}; returns text plus the cursor offset inside it, or -1. */
     fun apply(raw: String, ctx: Context): Pair<String, Int> {

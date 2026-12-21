@@ -1,6 +1,7 @@
 package com.oscarvelz.lemma
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -39,7 +40,7 @@ object Themes {
         sunken = Color.rgb(18, 17, 23), stroke = Color.rgb(54, 51, 62),
         accent = Color.rgb(216, 164, 65), accentHi = Color.rgb(231, 193, 105),
         accentLo = Color.rgb(206, 154, 56), onAccent = Color.rgb(23, 19, 10),
-        tintAlpha = 46,
+        tintAlpha = 34,
         text = Color.rgb(242, 237, 228), muted = Color.rgb(167, 158, 141),
         danger = Color.rgb(216, 96, 84), dangerText = Color.rgb(232, 160, 154),
         success = Color.rgb(120, 199, 132)
@@ -50,7 +51,7 @@ object Themes {
         sunken = Color.rgb(18, 32, 63), stroke = Color.rgb(46, 68, 118),
         accent = Color.rgb(124, 155, 245), accentHi = Color.rgb(147, 175, 247),
         accentLo = Color.rgb(110, 143, 238), onAccent = Color.rgb(11, 21, 48),
-        tintAlpha = 38,
+        tintAlpha = 34,
         text = Color.rgb(237, 241, 253), muted = Color.rgb(147, 165, 207),
         danger = Color.rgb(224, 102, 90), dangerText = Color.rgb(242, 164, 155),
         success = Color.rgb(94, 201, 139)
@@ -61,7 +62,7 @@ object Themes {
         sunken = Color.rgb(236, 230, 214), stroke = Color.rgb(213, 204, 180),
         accent = Color.rgb(150, 105, 15), accentHi = Color.rgb(172, 122, 23),
         accentLo = Color.rgb(138, 95, 12), onAccent = Color.rgb(255, 249, 236),
-        tintAlpha = 41,
+        tintAlpha = 34,
         text = Color.rgb(29, 26, 19), muted = Color.rgb(110, 100, 80),
         danger = Color.rgb(179, 64, 47), dangerText = Color.rgb(179, 64, 47),
         success = Color.rgb(62, 124, 79)
@@ -107,16 +108,26 @@ object Ui {
         appliedThemeId = t.id
     }
 
+    // The theme each activity was BUILT with, recorded per activity. Until
+    // 1.6 this was one global: the accessibility service re-applies the
+    // theme every time it builds a floating panel, which moved the global,
+    // so an activity whose views still wore the old theme could be told
+    // "nothing changed" and render half in one theme, half in another.
+    private val builtTheme = java.util.WeakHashMap<Activity, Int>()
+
     /** Call first in onCreate: dress the surface in the chosen theme. */
     fun boot(activity: Activity) {
-        applyTheme(Themes.byId(Prefs(activity).themeId))
+        val t = Themes.byId(Prefs(activity).themeId)
+        applyTheme(t)
+        builtTheme[activity] = t.id
         activity.window.statusBarColor = BG
         activity.window.navigationBarColor = BG
     }
 
     /** Call in onResume: if the theme changed elsewhere, rebuild this surface. */
     fun ensureTheme(activity: Activity) {
-        if (appliedThemeId != Prefs(activity).themeId) activity.recreate()
+        val built = builtTheme[activity] ?: return
+        if (built != Prefs(activity).themeId) activity.recreate()
     }
 
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
@@ -127,6 +138,39 @@ object Ui {
         bg.cornerRadius = dp(ctx, radiusDp).toFloat()
         if (stroke) bg.setStroke(1, STROKE)
         return bg
+    }
+
+    /** A box with its own border color: tint grounds carry a 45% border. */
+    private fun box(ctx: Context, fill: Int, radiusDp: Int, strokeColor: Int): GradientDrawable {
+        val bg = GradientDrawable()
+        bg.setColor(fill)
+        bg.cornerRadius = dp(ctx, radiusDp).toFloat()
+        bg.setStroke(dp(ctx, 1), strokeColor)
+        return bg
+    }
+
+    /** A color at 45% strength, for the border of its own tint ground. */
+    fun borderOf(color: Int): Int =
+        Color.argb(115, Color.red(color), Color.green(color), Color.blue(color))
+
+    /** A stronger tint, for the moment a finger is on the surface. */
+    fun pressedTintOf(color: Int): Int =
+        Color.argb(84, Color.red(color), Color.green(color), Color.blue(color))
+
+    /**
+     * The pressed answer every tappable surface gives: until 1.6 no row,
+     * door or chip changed under the finger at all, and a tap that changes
+     * nothing reads as a dead control. Wraps the view's background in a
+     * state list whose pressed state is the accent tint, stronger.
+     */
+    fun pressable(v: View, radiusDp: Int = 12) {
+        val ctx = v.context
+        val normal = v.background ?: box(ctx, CARD, radiusDp, stroke = true)
+        val pressed = box(ctx, pressedTintOf(GOLD), radiusDp, borderOf(GOLD))
+        val states = android.graphics.drawable.StateListDrawable()
+        states.addState(intArrayOf(android.R.attr.state_pressed), pressed)
+        states.addState(intArrayOf(), normal)
+        v.background = states
     }
 
     fun root(activity: Activity): LinearLayout {
@@ -194,7 +238,7 @@ object Ui {
     }
 
     /** A territory: one bordered card that groups what belongs together. */
-    fun card(parent: ViewGroup): LinearLayout {
+    fun card(parent: ViewGroup, gapBefore: Int = 0): LinearLayout {
         val lay = LinearLayout(parent.context)
         lay.orientation = LinearLayout.VERTICAL
         lay.background = box(parent.context, CARD, 16, stroke = true)
@@ -202,6 +246,7 @@ object Ui {
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
+        if (gapBefore > 0) lp.topMargin = dp(parent.context, gapBefore)
         lp.bottomMargin = dp(parent.context, 12)
         parent.addView(lay, lp)
         return lay
@@ -221,12 +266,14 @@ object Ui {
         return lay
     }
 
-    /** The small accent label that names a territory inside its card. */
-    fun sectionLabel(parent: ViewGroup, s: String): TextView {
+    /** The small accent label that names a territory inside its card.
+     *  A territory can speak in another voice when its meaning demands it:
+     *  the Danger territory is headed in the danger color, not gold. */
+    fun sectionLabel(parent: ViewGroup, s: String, color: Int = GOLD): TextView {
         val tv = TextView(parent.context)
         tv.text = s.uppercase()
         tv.textSize = 12f
-        tv.setTextColor(GOLD)
+        tv.setTextColor(color)
         tv.setTypeface(tv.typeface, Typeface.BOLD)
         tv.letterSpacing = 0.12f
         tv.setPadding(0, 0, 0, dp(parent.context, 10))
@@ -296,7 +343,12 @@ object Ui {
         b.setTextColor(ON_ACCENT)
         val grad = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(ACCENT_HI, ACCENT_LO))
         grad.cornerRadius = dp(parent.context, 12).toFloat()
-        b.background = grad
+        val pressed = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(ACCENT_LO, ACCENT_HI))
+        pressed.cornerRadius = dp(parent.context, 12).toFloat()
+        val states = android.graphics.drawable.StateListDrawable()
+        states.addState(intArrayOf(android.R.attr.state_pressed), pressed)
+        states.addState(intArrayOf(), grad)
+        b.background = states
         b.minHeight = dp(parent.context, 52)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -307,14 +359,19 @@ object Ui {
         return b
     }
 
-    /** Secondary action: translucent accent ground, accent voice. */
+    /** Secondary action: translucent accent ground with its 45% border. */
     fun ghostButton(parent: ViewGroup, s: String, onClick: () -> Unit): Button {
         val b = Button(parent.context)
         b.text = s
         b.isAllCaps = false
         b.textSize = 15f
         b.setTextColor(GOLD)
-        b.background = box(parent.context, GOLD_TINT, 12, stroke = false)
+        val normal = box(parent.context, GOLD_TINT, 12, borderOf(GOLD))
+        val pressed = box(parent.context, pressedTintOf(GOLD), 12, borderOf(GOLD))
+        val states = android.graphics.drawable.StateListDrawable()
+        states.addState(intArrayOf(android.R.attr.state_pressed), pressed)
+        states.addState(intArrayOf(), normal)
+        b.background = states
         b.minHeight = dp(parent.context, 48)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -332,7 +389,12 @@ object Ui {
         b.isAllCaps = false
         b.textSize = 15f
         b.setTextColor(RED_SOFT)
-        b.background = box(parent.context, RED_TINT, 12, stroke = false)
+        val normal = box(parent.context, RED_TINT, 12, borderOf(RED))
+        val pressed = box(parent.context, pressedTintOf(RED), 12, borderOf(RED))
+        val states = android.graphics.drawable.StateListDrawable()
+        states.addState(intArrayOf(android.R.attr.state_pressed), pressed)
+        states.addState(intArrayOf(), normal)
+        b.background = states
         b.minHeight = dp(parent.context, 48)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -360,6 +422,7 @@ object Ui {
         arrow.textSize = 20f
         arrow.setTextColor(MUTED)
         host.addView(arrow)
+        pressable(host)
         host.setOnClickListener { onClick() }
         return host
     }
@@ -425,5 +488,158 @@ object Ui {
         val v = View(parent.context)
         v.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(parent.context, h))
         parent.addView(v)
+    }
+
+    // ------------------------------------------------------------ dialogs
+    // One visual language, the dialogs included. Until 1.6 every dialog,
+    // dropdown and choice was stock Android bursting through the register
+    // the moment the user had to decide something. These builders dress a
+    // dialog in the house card, house rows and house buttons, and every
+    // call site in the app goes through them.
+
+    private fun dialogShell(activity: Activity, title: String, body: String?): Pair<AlertDialog, LinearLayout> {
+        val lay = LinearLayout(activity)
+        lay.orientation = LinearLayout.VERTICAL
+        lay.setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), dp(activity, 18))
+        val t = TextView(activity)
+        t.text = title
+        t.textSize = 17f
+        t.setTextColor(TEXT)
+        t.setTypeface(t.typeface, Typeface.BOLD)
+        lay.addView(t)
+        if (body != null) {
+            val b = TextView(activity)
+            b.text = body
+            b.textSize = 14f
+            b.setTextColor(MUTED)
+            b.setPadding(0, dp(activity, 6), 0, 0)
+            lay.addView(b)
+        }
+        val dlg = AlertDialog.Builder(activity).setView(lay).create()
+        dlg.setOnShowListener {
+            dlg.window?.setBackgroundDrawable(box(activity, CARD, 16, stroke = true))
+        }
+        return dlg to lay
+    }
+
+    /** style: 0 = quiet cancel, 1 = the filled action, 2 = the danger tint. */
+    private fun dialogButton(activity: Activity, label: String, style: Int, onClick: () -> Unit): Button {
+        val b = Button(activity)
+        b.text = label
+        b.isAllCaps = false
+        b.textSize = 15f
+        b.minHeight = dp(activity, 48)
+        when (style) {
+            1 -> {
+                b.setTextColor(ON_ACCENT)
+                val grad = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(ACCENT_HI, ACCENT_LO))
+                grad.cornerRadius = dp(activity, 12).toFloat()
+                b.background = grad
+            }
+            2 -> {
+                b.setTextColor(RED_SOFT)
+                b.background = box(activity, RED_TINT, 12, borderOf(RED))
+            }
+            else -> {
+                b.setTextColor(TEXT)
+                b.background = box(activity, SUNKEN, 12, stroke = true)
+            }
+        }
+        b.setOnClickListener { onClick() }
+        return b
+    }
+
+    private fun dialogButtonRow(activity: Activity, lay: LinearLayout): LinearLayout {
+        val rowLay = LinearLayout(activity)
+        rowLay.orientation = LinearLayout.HORIZONTAL
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = dp(activity, 14)
+        lay.addView(rowLay, lp)
+        return rowLay
+    }
+
+    private fun addDialogButton(activity: Activity, rowLay: LinearLayout, b: Button, first: Boolean) {
+        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        if (!first) lp.leftMargin = dp(activity, 8)
+        rowLay.addView(b, lp)
+    }
+
+    /** A yes/no the house way: quiet Cancel, and the action in its own voice. */
+    fun confirm(
+        activity: Activity, title: String, body: String?,
+        confirmLabel: String, danger: Boolean = false, onConfirm: () -> Unit
+    ) {
+        val (dlg, lay) = dialogShell(activity, title, body)
+        val rowLay = dialogButtonRow(activity, lay)
+        addDialogButton(activity, rowLay, dialogButton(activity, "Cancel", 0) { dlg.dismiss() }, first = true)
+        addDialogButton(activity, rowLay, dialogButton(activity, confirmLabel, if (danger) 2 else 1) {
+            dlg.dismiss(); onConfirm()
+        }, first = false)
+        dlg.show()
+    }
+
+    /** A single choice from a list of house rows; the current one wears the tint. */
+    fun choose(
+        activity: Activity, title: String, items: List<String>,
+        selectedIndex: Int = -1, onPick: (Int) -> Unit
+    ) {
+        val (dlg, lay) = dialogShell(activity, title, null)
+        val listBox = LinearLayout(activity)
+        listBox.orientation = LinearLayout.VERTICAL
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = dp(activity, 12)
+        lay.addView(listBox, lp)
+        items.forEachIndexed { i, item ->
+            val host = rowCard(listBox)
+            host.orientation = LinearLayout.HORIZONTAL
+            host.gravity = Gravity.CENTER_VERTICAL
+            host.minimumHeight = dp(activity, 52)
+            if (i == selectedIndex) {
+                host.background = box(activity, GOLD_TINT, 12, borderOf(GOLD))
+            }
+            val tv = TextView(activity)
+            tv.text = item
+            tv.textSize = 15f
+            tv.setTextColor(if (i == selectedIndex) GOLD else TEXT)
+            tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            host.addView(tv)
+            pressable(host)
+            host.setOnClickListener { dlg.dismiss(); onPick(i) }
+        }
+        val rowLay = dialogButtonRow(activity, lay)
+        addDialogButton(activity, rowLay, dialogButton(activity, "Cancel", 0) { dlg.dismiss() }, first = true)
+        dlg.show()
+    }
+
+    /** A short text answer: a number, or a line of text, in a house field. */
+    fun input(
+        activity: Activity, title: String, message: String?, initial: String,
+        numberOnly: Boolean = false, okLabel: String = "Add",
+        onOk: (String) -> Unit
+    ) {
+        val (dlg, lay) = dialogShell(activity, title, message)
+        val field = field(lay, "")
+        field.setText(initial)
+        field.setSelection(initial.length)
+        if (numberOnly) field.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        val rowLay = dialogButtonRow(activity, lay)
+        addDialogButton(activity, rowLay, dialogButton(activity, "Cancel", 0) { dlg.dismiss() }, first = true)
+        addDialogButton(activity, rowLay, dialogButton(activity, okLabel, 1) {
+            val v = field.text.toString()
+            dlg.dismiss(); onOk(v)
+        }, first = false)
+        dlg.show()
+    }
+
+    /** A message the user must see, with one way out. */
+    fun inform(activity: Activity, title: String, body: String) {
+        val (dlg, lay) = dialogShell(activity, title, body)
+        val rowLay = dialogButtonRow(activity, lay)
+        addDialogButton(activity, rowLay, dialogButton(activity, "OK", 1) { dlg.dismiss() }, first = true)
+        dlg.show()
     }
 }

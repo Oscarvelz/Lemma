@@ -57,6 +57,37 @@ object Persistence {
         ) ?: return false
         return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
     }
+
+    const val ALERT_CHANNEL = "lemma_alerts"
+
+    /**
+     * The repair notice, on its own channel at default importance. Until
+     * 1.6 it rode the companion's low-importance channel, where the shade
+     * can keep it silent forever: the one notice that exists to be seen
+     * was posted where it could be missed by design.
+     */
+    fun postRepairAlert(ctx: Context, title: String, text: String) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val ch = android.app.NotificationChannel(
+                ALERT_CHANNEL, "Lemma repair alerts", android.app.NotificationManager.IMPORTANCE_DEFAULT
+            )
+            ch.description = "Tells you when Lemma has stopped and how to repair it"
+            nm.createNotificationChannel(ch)
+        }
+        val open = PendingIntent.getActivity(
+            ctx, 9, Intent(ctx, SurvivalActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(ctx, ALERT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_tile)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try { nm.notify(78, n) } catch (_: Exception) {}
+    }
 }
 
 class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
@@ -67,30 +98,29 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         val now = System.currentTimeMillis()
         // At most one repair notice every six hours: the watchdog runs every
         // 15 minutes, and a notice every run teaches the user to ignore it.
-        if (!Persistence.accessibilityEnabled(applicationContext) &&
-            now - prefs.lastAccessibilityAlertAt > 6 * 60 * 60 * 1000L
-        ) {
-            prefs.lastAccessibilityAlertAt = now
-            // Nothing can turn accessibility back on but the user; leave a door.
-            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                val ch = android.app.NotificationChannel(
-                    CompanionService.CHANNEL, "Lemma companion", android.app.NotificationManager.IMPORTANCE_LOW
+        if (now - prefs.lastAccessibilityAlertAt <= 6 * 60 * 60 * 1000L) return Result.success()
+        val a11y = Persistence.accessibilityEnabled(applicationContext)
+        when {
+            // The switch itself is off: only the user can turn it back on.
+            !a11y -> {
+                prefs.lastAccessibilityAlertAt = now
+                Persistence.postRepairAlert(
+                    applicationContext, "Lemma is off",
+                    "Accessibility is off, so shortcuts cannot expand. Tap to repair."
                 )
-                nm.createNotificationChannel(ch)
             }
-            val open = PendingIntent.getActivity(
-                applicationContext, 9, Intent(applicationContext, SurvivalActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val n = androidx.core.app.NotificationCompat.Builder(applicationContext, CompanionService.CHANNEL)
-                .setSmallIcon(R.drawable.ic_tile)
-                .setContentTitle("Lemma is off")
-                .setContentText("Accessibility is off, so shortcuts cannot expand. Tap to repair.")
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .build()
-            nm.notify(78, n)
+            // The common death, and until 1.6 the invisible one: the switch
+            // is still on in Settings, but the system unbound the service
+            // (the battery killers do exactly this) and nothing noticed.
+            // EngineState lives in this process; if the service were bound,
+            // it would be set.
+            !EngineState.connected -> {
+                prefs.lastAccessibilityAlertAt = now
+                Persistence.postRepairAlert(
+                    applicationContext, "Lemma stopped",
+                    "The engine is no longer connected, although the switch is on. Tap to repair."
+                )
+            }
         }
         return Result.success()
     }

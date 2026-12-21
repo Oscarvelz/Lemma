@@ -1,14 +1,11 @@
 package com.oscarvelz.lemma
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -16,87 +13,123 @@ import android.widget.Toast
 class PhraseEditActivity : Activity() {
 
     private lateinit var db: LemmaDb
+    private lateinit var prefs: Prefs
     private var editingId: Long = 0
 
     private lateinit var shortcutField: EditText
     private lateinit var phraseField: EditText
     private lateinit var noteField: EditText
     private lateinit var itemsField: EditText
-    private lateinit var kindSpinner: Spinner
-    private lateinit var pinnedSwitch: Switch
+    private lateinit var kindValue: TextView
+    private lateinit var titleView: TextView
+    private lateinit var mainLabel: TextView
+    private lateinit var errorLine: TextView
+    private var kindPos: Int = 0
+    private var pinnedSwitch: Switch? = null
     private lateinit var phraseCard: LinearLayout
     private lateinit var itemsCard: LinearLayout
+    private lateinit var varsCard: LinearLayout
     private var pinned: Boolean = false
-    private var loadedUseCount: Long = 0
-    private var loadedLastUsed: Long = 0
 
-    // Per-phrase overrides: -1 follow global, 0 off, 1 on.
+    // Per-phrase overrides: -1 follow global, 0 off, 1 on. The labels are
+    // the Settings labels verbatim, in the Settings order: two surfaces
+    // describing one system speak one dialect.
     private val overrideVals = HashMap<String, Int>()
     private val overrideValueViews = HashMap<String, TextView>()
     private lateinit var overridesBox: LinearLayout
     private lateinit var overridesSummary: LinearLayout
 
     private val overrideLabels = listOf(
-        "smart" to "Smart case",
-        "space" to "Append space",
-        "trigger" to "Expand with space / punctuation",
-        "instant" to "Expand instantly",
+        "trigger" to "Expand with space or punctuation",
+        "space" to "Append a space after the phrase",
+        "smart" to "Smart case (ty / Ty / TY)",
+        "instant" to "Expand instantly, no trigger",
         "within" to "Expand inside words",
-        "undo" to "Backspace undoes"
+        "undo" to "Backspace right after undoes"
     )
+
+    /** The live global each override follows, for the row to say which. */
+    private fun globalOf(key: String): Boolean = when (key) {
+        "trigger" -> prefs.expandOnTrigger
+        "space" -> prefs.appendSpace
+        "smart" -> prefs.smartCase
+        "instant" -> prefs.instantDefault
+        "within" -> prefs.withinWords
+        else -> prefs.undoOnBackspace
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.boot(this)
         db = LemmaDb(this)
+        prefs = Prefs(this)
         editingId = intent.getLongExtra("id", 0)
         buildUi()
         if (editingId != 0L) loadExisting()
         else intent.getStringExtra("prefill_phrase")?.let { phraseField.setText(it) }
     }
 
-    /** One labelled choice in its own row-card: label left, choice right. */
-    private fun labeledSpinner(parent: LinearLayout, label: String, options: List<String>): Spinner {
-        val rowLay = Ui.rowCard(parent)
-        rowLay.orientation = LinearLayout.HORIZONTAL
-        rowLay.gravity = android.view.Gravity.CENTER_VERTICAL
-        val tv = TextView(this)
-        tv.text = label
-        tv.textSize = 14f
-        tv.setTextColor(Ui.TEXT)
-        tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        rowLay.addView(tv)
-        val sp = Spinner(this)
-        sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, options)
-        sp.setBackgroundColor(Ui.SUNKEN)
-        rowLay.addView(sp)
-        return sp
+    override fun onResume() {
+        super.onResume()
+        Ui.ensureTheme(this)
     }
 
     private fun buildUi() {
         val screen = Ui.pinnedScreen(this)
         val root = screen.column
-        Ui.title(root, if (editingId == 0L) "New phrase" else "Edit phrase")
+        titleView = Ui.title(root, if (editingId == 0L) "New phrase" else "Edit phrase")
         Ui.subtitle(root, "The shortcut is the small word. The phrase is what Lemma writes.")
 
         val main = Ui.card(root)
-        Ui.sectionLabel(main, "The phrase")
+        mainLabel = Ui.sectionLabel(main, "The phrase")
         shortcutField = Ui.field(main, "Shortcut, e.g. ty")
-        kindSpinner = labeledSpinner(main, "Kind", listOf("Phrase", "List of phrases"))
-        kindSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                applyKindVisibility(pos)
+        // Type: a house row that opens a house choice, not a stock spinner.
+        val kindRow = Ui.rowCard(main)
+        kindRow.orientation = LinearLayout.HORIZONTAL
+        kindRow.gravity = android.view.Gravity.CENTER_VERTICAL
+        kindRow.minimumHeight = Ui.dp(this, 52)
+        val kindLabel = TextView(this)
+        kindLabel.text = "Type"
+        kindLabel.textSize = 15f
+        kindLabel.setTextColor(Ui.TEXT)
+        kindLabel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        kindRow.addView(kindLabel)
+        kindValue = TextView(this)
+        kindValue.text = "Phrase"
+        kindValue.textSize = 15f
+        kindValue.setTextColor(Ui.GOLD)
+        kindRow.addView(kindValue)
+        Ui.pressable(kindRow)
+        kindRow.setOnClickListener {
+            Ui.choose(this, "Type", listOf("Phrase", "List of phrases"), selectedIndex = kindPos) { which ->
+                kindPos = which
+                kindValue.text = if (which == 0) "Phrase" else "List of phrases"
+                applyKindVisibility(which)
             }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
         }
-        Ui.navRow(main, "Switch to an action instead") {
-            val i = Intent(this, ActionEditActivity::class.java)
-            i.putExtra("prefill_shortcut", shortcutField.text.toString().trim())
-            startActivity(i)
-            finish()
+        // The way to an action exists only while this record is unsaved;
+        // on a saved record the row read as a conversion and was an
+        // abandonment. Leaving with typed work asks first, and the editor
+        // stays underneath: back returns here, draft intact.
+        if (editingId == 0L) {
+            Ui.navRow(main, "Switch to an action instead") {
+                val dirty = phraseField.text.toString().isNotBlank() ||
+                    itemsField.text.toString().isNotBlank()
+                if (dirty) {
+                    Ui.confirm(
+                        this, "Leave this phrase unsaved?",
+                        "The text you typed stays here, unsaved, and the action opens with the same shortcut.",
+                        confirmLabel = "Open the action"
+                    ) { openActionEditor() }
+                } else {
+                    openActionEditor()
+                }
+            }
         }
         noteField = Ui.field(main, "Note (optional)")
         pinnedSwitch = Ui.switchRow(main, "Pin to the top of every list", false) { pinned = it }
+        errorLine = Ui.text(main, "", 13f, Ui.RED_SOFT)
+        errorLine.visibility = View.GONE
 
         phraseCard = Ui.card(root)
         Ui.sectionLabel(phraseCard, "Phrase text")
@@ -108,8 +141,8 @@ class PhraseEditActivity : Activity() {
         itemsField = Ui.field(itemsCard, "List items, one per line", multi = true)
         itemsCard.visibility = View.GONE
 
-        val vars = Ui.card(root)
-        Ui.sectionLabel(vars, "Variables — tap to insert into the phrase")
+        varsCard = Ui.card(root)
+        Ui.sectionLabel(varsCard, "Variables — tap to insert into the phrase")
         for (pair in Variables.TOKENS.chunked(2)) {
             val rowLay = LinearLayout(this)
             rowLay.orientation = LinearLayout.HORIZONTAL
@@ -120,6 +153,7 @@ class PhraseEditActivity : Activity() {
                 val bg = android.graphics.drawable.GradientDrawable()
                 bg.setColor(Ui.GOLD_TINT)
                 bg.cornerRadius = Ui.dp(this, 10).toFloat()
+                bg.setStroke(1, Ui.borderOf(Ui.GOLD))
                 chip.background = bg
                 chip.minimumHeight = Ui.dp(this, 44)
                 chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6))
@@ -152,7 +186,7 @@ class PhraseEditActivity : Activity() {
                 filler.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 rowLay.addView(filler)
             }
-            vars.addView(rowLay)
+            varsCard.addView(rowLay)
         }
 
         val over = Ui.card(root)
@@ -163,6 +197,7 @@ class PhraseEditActivity : Activity() {
         sumTv.textSize = 14f
         sumTv.setTextColor(Ui.MUTED)
         overridesSummary.addView(sumTv)
+        Ui.pressable(overridesSummary)
         overridesSummary.setOnClickListener {
             overridesSummary.visibility = View.GONE
             overridesBox.visibility = View.VISIBLE
@@ -179,55 +214,80 @@ class PhraseEditActivity : Activity() {
             rowLay.minimumHeight = Ui.dp(this, 52)
             val l = TextView(this)
             l.text = label
-            l.textSize = 14f
+            l.textSize = 15f
             l.setTextColor(Ui.TEXT)
             l.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             rowLay.addView(l)
             val v = TextView(this)
-            v.text = "Follow global"
-            v.textSize = 14f
+            v.text = overrideName(key, -1)
+            v.textSize = 15f
             v.setTextColor(Ui.GOLD)
             rowLay.addView(v)
             overrideValueViews[key] = v
+            Ui.pressable(rowLay)
             rowLay.setOnClickListener { pickOverride(key, label) }
         }
 
         if (editingId != 0L) {
-            Ui.spacer(root, 24)
-            val danger = Ui.card(root)
-            Ui.sectionLabel(danger, "Danger")
+            val danger = Ui.card(root, gapBefore = 12)
+            Ui.sectionLabel(danger, "Danger", Ui.RED_SOFT)
             Ui.dangerButton(danger, "Delete this phrase") {
-                AlertDialog.Builder(this)
-                    .setTitle("Delete “${shortcutField.text}”?")
-                    .setPositiveButton("Delete") { _, _ -> db.delete(editingId); finish() }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                Ui.confirm(
+                    this, "Delete “${shortcutField.text}”?", null,
+                    confirmLabel = "Delete", danger = true
+                ) { db.delete(editingId); finish() }
             }
         }
 
         Ui.button(screen.bar, "Save") { save() }
     }
 
+    private fun openActionEditor() {
+        val i = Intent(this, ActionEditActivity::class.java)
+        i.putExtra("prefill_shortcut", shortcutField.text.toString().trim())
+        startActivity(i)
+        // No finish(): the back button returns to this editor, draft intact.
+    }
+
     private fun applyKindVisibility(kind: Int) {
         if (!::phraseCard.isInitialized) return
         phraseCard.visibility = if (kind == 0) View.VISIBLE else View.GONE
         itemsCard.visibility = if (kind == 1) View.VISIBLE else View.GONE
+        // The Variables card writes into the phrase field; while a list is
+        // being edited that field is not on screen, and a live control
+        // aimed at a hidden field is a trap. The card follows the field.
+        if (::varsCard.isInitialized) varsCard.visibility = if (kind == 0) View.VISIBLE else View.GONE
+        if (::titleView.isInitialized) {
+            titleView.text = when {
+                kind == 1 && editingId == 0L -> "New list"
+                kind == 1 -> "Edit list"
+                editingId == 0L -> "New phrase"
+                else -> "Edit phrase"
+            }
+        }
+        if (::mainLabel.isInitialized) mainLabel.text = if (kind == 1) "THE LIST" else "THE PHRASE"
     }
 
-    private fun overrideName(v: Int): String = when (v) { 0 -> "Off"; 1 -> "On"; else -> "Follow global" }
+    private fun overrideName(key: String, v: Int): String = when (v) {
+        0 -> "Off"
+        1 -> "On"
+        else -> "Follow global (${if (globalOf(key)) "on" else "off"})"
+    }
 
     private fun pickOverride(key: String, label: String) {
         val cur = overrideVals[key] ?: -1
-        AlertDialog.Builder(this)
-            .setTitle(label)
-            .setSingleChoiceItems(arrayOf("Follow global", "Off", "On"), cur + 1) { d, which ->
-                val v = which - 1
-                overrideVals[key] = v
-                overrideValueViews[key]?.text = overrideName(v)
-                d.dismiss()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        Ui.choose(
+            this, label,
+            listOf("Follow global", "Off", "On"),
+            selectedIndex = cur + 1
+        ) { which ->
+            val v = which - 1
+            overrideVals[key] = v
+            overrideValueViews[key]?.text = overrideName(key, v)
+            // The summary state is re-judged after every pick, so setting
+            // everything back to Follow global restores the collapsed row.
+            refreshOverridesSummary()
+        }
     }
 
     private fun refreshOverridesSummary() {
@@ -238,14 +298,13 @@ class PhraseEditActivity : Activity() {
 
     private fun loadExisting() {
         val p = db.getById(editingId) ?: return
-        loadedUseCount = p.useCount
-        loadedLastUsed = p.lastUsed
         pinned = p.pinned == 1
-        pinnedSwitch.isChecked = pinned
+        pinnedSwitch?.isChecked = pinned
         shortcutField.setText(p.shortcut)
         phraseField.setText(p.phrase)
         noteField.setText(p.note)
-        kindSpinner.setSelection(p.kind)
+        kindPos = p.kind
+        kindValue.text = if (p.kind == 1) "List of phrases" else "Phrase"
         applyKindVisibility(p.kind)
         if (p.kind == 1) itemsField.setText(db.listItems(p.id).joinToString("\n"))
         val loaded = mapOf(
@@ -254,55 +313,54 @@ class PhraseEditActivity : Activity() {
         )
         for ((k, v) in loaded) {
             overrideVals[k] = v
-            overrideValueViews[k]?.text = overrideName(v)
+            overrideValueViews[k]?.text = overrideName(k, v)
         }
         refreshOverridesSummary()
     }
 
+    private fun showError(msg: String, focus: EditText? = null) {
+        errorLine.text = msg
+        errorLine.visibility = View.VISIBLE
+        focus?.requestFocus()
+    }
+
     private fun save() {
         val sc = shortcutField.text.toString().trim()
-        if (sc.isEmpty()) {
-            Toast.makeText(this, "The shortcut cannot be empty.", Toast.LENGTH_SHORT).show()
+        if (!ShortcutRule.valid(sc)) {
+            showError(ShortcutRule.MESSAGE, shortcutField)
             return
         }
-        if (sc.any { it.isWhitespace() }) {
-            // A shortcut with a space can never be matched while typing; say
-            // so here instead of saving a phrase that silently never fires.
-            Toast.makeText(this, "The shortcut must be a single word, with no spaces.", Toast.LENGTH_LONG).show()
-            return
-        }
-        val kind = kindSpinner.selectedItemPosition
+        val kind = kindPos
         val items = itemsField.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (kind == 0 && phraseField.text.toString().isBlank()) {
-            Toast.makeText(this, "Write the phrase this shortcut expands to.", Toast.LENGTH_LONG).show()
+            showError("Write the phrase this shortcut expands to.", phraseField)
             return
         }
         if (kind == 1 && items.isEmpty()) {
-            Toast.makeText(this, "A list needs at least one item, one per line.", Toast.LENGTH_LONG).show()
+            showError("A list needs at least one item, one per line.", itemsField)
             return
         }
         val clash = db.findByShortcut(sc)
         if (clash != null && clash.id != editingId) {
-            Toast.makeText(this, "“$sc” already exists. Edit that one instead.", Toast.LENGTH_LONG).show()
+            showError("“$sc” already exists. Edit that one instead.", shortcutField)
             return
         }
-        val p = Phrase()
-        p.id = editingId
+        errorLine.visibility = View.GONE
+        val existing = if (editingId != 0L) db.getById(editingId) else null
+        val p = existing ?: Phrase()
         p.shortcut = sc
         p.kind = kind
-        p.phrase = phraseField.text.toString()
+        p.phrase = if (kind == 0) phraseField.text.toString() else ""
         p.note = noteField.text.toString().trim()
         p.pinned = if (pinned) 1 else 0
-        p.useCount = loadedUseCount
-        p.lastUsed = loadedLastUsed
         p.oSmartCase = overrideVals["smart"] ?: -1
         p.oAppendSpace = overrideVals["space"] ?: -1
         p.oTrigger = overrideVals["trigger"] ?: -1
         p.oInstant = overrideVals["instant"] ?: -1
         p.oWithinWords = overrideVals["within"] ?: -1
         p.oUndo = overrideVals["undo"] ?: -1
-        val id = db.save(p)
-        if (p.kind == 1) db.setListItems(id, items)
+        // The phrase and its items are one fact, written in one transaction.
+        db.saveWithItems(p, if (kind == 1) items else null)
         Toast.makeText(this, "Saved “$sc”.", Toast.LENGTH_SHORT).show()
         finish()
     }
