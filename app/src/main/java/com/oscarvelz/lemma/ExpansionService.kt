@@ -910,17 +910,23 @@ class ExpansionService : AccessibilityService() {
         if (setText(node, u.beforeText, u.beforeSel)) lastUndo = null
     }
 
-    // The stem the standing suggestion chip describes. While the word
-    // being typed still grows from that stem, the chip is already true
-    // and already up: rebuilding it on every keystroke made it flicker
-    // and restart its own countdown, so it seemed to vanish at once.
+    // The stem and count the standing suggestion chip describes. While
+    // the word being typed still grows from that stem and the count
+    // still holds, the chip is already true and already up: rebuilding
+    // it on every keystroke made it flicker and restart its own
+    // countdown, so it seemed to vanish at once. A changed count is a
+    // changed fact, and the chip is rebuilt for it.
     private var chipWord: String? = null
+    private var chipCount: Int = 0
 
     private fun showSuggestionChip(matches: List<Phrase>, word: String) {
         val standing = chipWord
-        if (previewView != null && standing != null && word.startsWith(standing)) return
+        if (previewView != null && standing != null && word.startsWith(standing) &&
+            matches.size == chipCount
+        ) return
         hidePreview()
         chipWord = word
+        chipCount = matches.size
         val lay = card()
         val noun = if (matches.size == 1) "shortcut" else "shortcuts"
         val tv = row("${matches.size} $noun for “$word”", 15f, bold = true)
@@ -1275,6 +1281,7 @@ class ExpansionService : AccessibilityService() {
         previewView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
         previewView = null
         chipWord = null
+        chipCount = 0
     }
 
     private fun hidePanel() {
