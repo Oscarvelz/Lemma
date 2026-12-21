@@ -236,9 +236,9 @@ object Importer {
         var updated = 0; var skipped = 0; var skippedSteps = 0
         for ((_, data) in entries) {
             val fields = parseProto(data)
-            val sc = fields[1]?.firstOrNull() as? ByteArray
-            val shortcut = sc?.let { decodeStrict(it) } ?: run { skipped++; continue }
-            if (!ShortcutRule.valid(shortcut)) { skipped++; continue }
+            val scBytes = fields[1]?.firstOrNull() as? ByteArray
+            val shortcut = scBytes?.let { decodeStrict(it) }
+            if (shortcut == null || !ShortcutRule.valid(shortcut)) { skipped++; continue }
             val text = (fields[2]?.firstOrNull() as? ByteArray)?.let { decodeStrict(it) } ?: ""
             val items = fields[8]?.mapNotNull { (it as? ByteArray)?.let { b -> decodeStrict(b) } } ?: emptyList()
             val existing = db.findByShortcut(shortcut)
