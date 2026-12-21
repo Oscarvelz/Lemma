@@ -27,6 +27,15 @@ class MainActivity : Activity() {
     private var setupCard: LinearLayout? = null
     private var searchField: EditText? = null
     private var query: String = ""
+    private var captionView: android.widget.TextView? = null
+    private var chipsBox: LinearLayout? = null
+
+    // The bottom tabs, as in the original app: the essentials below, one
+    // ficha per kind. 0 phrases and lists, 1 images, 2 actions, 3 clipboard.
+    private var tab: Int = 0
+    private var tabLabels: List<android.widget.TextView> = emptyList()
+    private var categoryFilter: String? = null
+    private var shownCount: Int = PAGE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +71,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
-        val root = Ui.root(this)
+        // The pinned screen gives Home what the original app has: the
+        // content scrolls, and the essential tabs stay at the bottom.
+        val screen = Ui.pinnedScreen(this)
+        val root = screen.column
 
         // Header: the medallion, the name, and one status line. It is
         // rendered by renderHeader() and re-rendered on every resume, so
@@ -126,11 +138,18 @@ class MainActivity : Activity() {
         // Your phrases: the search lives inside the card, and so do the rows.
         val searchCard = Ui.card(root)
         phrasesLabel = Ui.sectionLabel(searchCard, "Your phrases")
-        Ui.text(searchCard, "Tap a row to edit it. Hold it to delete it.", 12f, Ui.MUTED)
+        captionView = Ui.text(searchCard, "Tap a row to edit it. Hold it to delete it.", 12f, Ui.MUTED)
+        chipsBox = LinearLayout(this)
+        chipsBox?.orientation = LinearLayout.VERTICAL
+        searchCard.addView(chipsBox)
         val search = Ui.field(searchCard, "Search shortcuts, phrases, notes…")
         searchField = search
         search.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) { query = s?.toString()?.trim() ?: ""; refreshList() }
+            override fun afterTextChanged(s: Editable?) {
+                query = s?.toString()?.trim() ?: ""
+                shownCount = PAGE
+                refreshList()
+            }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
@@ -158,6 +177,53 @@ class MainActivity : Activity() {
                 db.save(cp)
             }
             prefs.seededActions = true
+        }
+
+        // The bottom tabs: Phrases, Images, Actions, Clipboard. They live
+        // in the pinned bar, so they never scroll away.
+        val tabRow = LinearLayout(this)
+        tabRow.orientation = LinearLayout.HORIZONTAL
+        val labels = ArrayList<android.widget.TextView>()
+        for ((i, name) in listOf("Phrases", "Images", "Actions", "Clipboard").withIndex()) {
+            val tv = android.widget.TextView(this)
+            tv.text = name
+            tv.textSize = 13f
+            tv.gravity = android.view.Gravity.CENTER
+            tv.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9))
+            tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            tv.setOnClickListener {
+                if (tab != i) {
+                    tab = i
+                    shownCount = PAGE
+                    refreshList()
+                }
+            }
+            labels.add(tv)
+            tabRow.addView(tv)
+        }
+        tabLabels = labels
+        screen.bar.addView(tabRow)
+    }
+
+    private fun renderTabs() {
+        for ((i, tv) in tabLabels.withIndex()) {
+            val active = i == tab
+            tv.setTextColor(if (active) Ui.GOLD else Ui.MUTED)
+            tv.setTypeface(tv.typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            val bg = android.graphics.drawable.GradientDrawable()
+            bg.setColor(if (active) Ui.GOLD_TINT else android.graphics.Color.TRANSPARENT)
+            bg.cornerRadius = Ui.dp(this, 10).toFloat()
+            if (active) bg.setStroke(1, Ui.borderOf(Ui.GOLD))
+            tv.background = bg
+        }
+        // Search and the editing caption belong to the library tabs; the
+        // clipboard tab carries its own instructions.
+        val lib = tab != 3
+        searchField?.visibility = if (lib) View.VISIBLE else View.GONE
+        captionView?.text = if (lib) {
+            "Tap a row to edit it. Hold it to delete it."
+        } else {
+            "Tap a copy to put it back on the clipboard. Hold a saved copy to delete it."
         }
     }
 
@@ -262,26 +328,82 @@ class MainActivity : Activity() {
     private fun refreshList() {
         if (!::listBox.isInitialized) return
         listBox.removeAllViews()
-        val total = db.count()
-        phrasesLabel?.text = "YOUR PHRASES · $total"
-        val items = if (query.isEmpty()) db.allPhrases() else db.search(query)
+        renderTabs()
+        if (tab == 3) {
+            renderClipboard()
+            return
+        }
+        // Only this tab's kinds are on this shelf.
+        val kinds = when (tab) {
+            1 -> setOf(3)
+            2 -> setOf(2)
+            else -> setOf(0, 1)
+        }
+        val all = db.allPhrases().filter { it.kind in kinds }
+        phrasesLabel?.text = when (tab) {
+            1 -> "IMAGES · ${all.size}"
+            2 -> "ACTIONS · ${all.size}"
+            else -> "PHRASES · ${all.size}"
+        }
+        // A filter chosen on another shelf may not exist on this one;
+        // a filter that matches nothing here is dropped, not carried.
+        val cf0 = categoryFilter
+        if (cf0 != null && all.none { it.category == cf0 }) categoryFilter = null
+        renderChips(all)
+        var items = if (query.isEmpty()) all else db.search(query).filter { it.kind in kinds }
+        val cf = categoryFilter
+        if (cf != null) items = items.filter { it.category == cf }
         if (items.isEmpty()) {
-            // An empty library and a failed search are different facts and
-            // get different states, each with its way forward.
-            if (query.isEmpty() && total == 0) {
-                Ui.text(listBox, "No phrases yet.", 14f, Ui.MUTED)
-                Ui.ghostButton(listBox, "New phrase") {
-                    startActivity(Intent(this, PhraseEditActivity::class.java))
+            // An empty shelf, a failed search and an empty category are
+            // three different facts, each with its way forward.
+            when {
+                query.isNotEmpty() -> {
+                    Ui.text(listBox, "Nothing matches “$query”.", 14f, Ui.MUTED)
+                    Ui.navRow(listBox, "Clear the search") { searchField?.setText("") }
                 }
-            } else {
-                Ui.text(listBox, "Nothing matches “$query”.", 14f, Ui.MUTED)
-                Ui.navRow(listBox, "Clear the search") { searchField?.setText("") }
+                cf != null -> {
+                    Ui.text(listBox, "Nothing in this category here.", 14f, Ui.MUTED)
+                    Ui.navRow(listBox, "Show everything") {
+                        categoryFilter = null
+                        shownCount = PAGE
+                        refreshList()
+                    }
+                }
+                else -> {
+                    Ui.text(
+                        listBox, when (tab) {
+                            1 -> "No images yet."
+                            2 -> "No actions yet."
+                            else -> "No phrases yet."
+                        }, 14f, Ui.MUTED
+                    )
+                    Ui.ghostButton(
+                        listBox, when (tab) {
+                            1 -> "New image"
+                            2 -> "New action"
+                            else -> "New phrase"
+                        }
+                    ) {
+                        startActivity(
+                            Intent(
+                                this, when (tab) {
+                                    1 -> ImageEditActivity::class.java
+                                    2 -> ActionEditActivity::class.java
+                                    else -> PhraseEditActivity::class.java
+                                }
+                            )
+                        )
+                    }
+                }
             }
             return
         }
         val counts = db.listItemCounts()
         val firstItems = db.listFirstItems()
-        for (p in items) {
+        // The list is built a page at a time. Until 1.7 every row of a
+        // 480-phrase book was built as real views inside one ScrollView,
+        // and scrolling that mountain is what froze on Oscar's phone.
+        for (p in items.take(shownCount)) {
             val c = Ui.rowCard(listBox)
             val headRow = LinearLayout(this)
             headRow.orientation = LinearLayout.HORIZONTAL
@@ -289,7 +411,18 @@ class MainActivity : Activity() {
             if (p.kind == 3) {
                 val iv = android.widget.ImageView(this)
                 try {
-                    val bmp = android.graphics.BitmapFactory.decodeFile(Images.file(this, p.phrase).absolutePath)
+                    // The thumbnail is decoded at thumbnail size; decoding
+                    // the full picture for a 40dp slot cost real frames.
+                    val path = Images.file(this, p.phrase).absolutePath
+                    val opts = android.graphics.BitmapFactory.Options()
+                    opts.inJustDecodeBounds = true
+                    android.graphics.BitmapFactory.decodeFile(path, opts)
+                    var sample = 1
+                    val target = Ui.dp(this, 48)
+                    while (opts.outWidth / (sample * 2) >= target && opts.outHeight / (sample * 2) >= target) sample *= 2
+                    opts.inJustDecodeBounds = false
+                    opts.inSampleSize = sample
+                    val bmp = android.graphics.BitmapFactory.decodeFile(path, opts)
                     if (bmp != null) iv.setImageBitmap(bmp)
                 } catch (_: Exception) {}
                 val ilp = LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40))
@@ -321,6 +454,23 @@ class MainActivity : Activity() {
                 tagTv.background = tb
                 tagTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3))
                 headRow.addView(tagTv)
+            }
+            if (p.category.isNotEmpty()) {
+                val catTv = android.widget.TextView(this)
+                catTv.text = p.category
+                catTv.textSize = 11f
+                catTv.setTextColor(Ui.MUTED)
+                catTv.maxLines = 1
+                catTv.ellipsize = android.text.TextUtils.TruncateAt.END
+                val cb = android.graphics.drawable.GradientDrawable()
+                cb.setColor(Ui.SUNKEN)
+                cb.cornerRadius = Ui.dp(this, 8).toFloat()
+                cb.setStroke(1, Ui.STROKE)
+                catTv.background = cb
+                catTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3))
+                val clp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                clp.leftMargin = Ui.dp(this, 8)
+                headRow.addView(catTv, clp)
             }
             if (p.pinned == 1) {
                 val star = android.widget.TextView(this)
@@ -370,6 +520,124 @@ class MainActivity : Activity() {
                 ) {
                     if (p.kind == 3) Images.delete(this, p.phrase)
                     db.delete(p.id)
+                    refreshList()
+                }
+                true
+            }
+        }
+        if (items.size > shownCount) {
+            Ui.navRow(listBox, "Show more (${items.size - shownCount} more)") {
+                shownCount += PAGE
+                refreshList()
+            }
+        }
+    }
+
+    /** The category chips of this shelf: All, each category in use, No category. */
+    private fun renderChips(tabItems: List<Phrase>) {
+        val box = chipsBox ?: return
+        box.removeAllViews()
+        val cats = tabItems.map { it.category }.filter { it.isNotEmpty() }
+            .distinct().sortedBy { it.lowercase() }
+        if (cats.isEmpty()) {
+            box.visibility = View.GONE
+            return
+        }
+        box.visibility = View.VISIBLE
+        val scroll = android.widget.HorizontalScrollView(this)
+        scroll.isHorizontalScrollBarEnabled = false
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        scroll.addView(row)
+        box.addView(scroll)
+        addChip(row, "All", categoryFilter == null) {
+            categoryFilter = null
+            shownCount = PAGE
+            refreshList()
+        }
+        for (c in cats) {
+            addChip(row, c, categoryFilter == c) {
+                categoryFilter = c
+                shownCount = PAGE
+                refreshList()
+            }
+        }
+        if (tabItems.any { it.category.isEmpty() }) {
+            addChip(row, "No category", categoryFilter == "") {
+                categoryFilter = ""
+                shownCount = PAGE
+                refreshList()
+            }
+        }
+    }
+
+    private fun addChip(row: LinearLayout, label: String, active: Boolean, onClick: () -> Unit) {
+        val tv = android.widget.TextView(this)
+        tv.text = label
+        tv.textSize = 12f
+        tv.setTextColor(if (active) Ui.GOLD else Ui.MUTED)
+        if (active) tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
+        fun chipBg(color: Int, stroke: Int): android.graphics.drawable.GradientDrawable {
+            val d = android.graphics.drawable.GradientDrawable()
+            d.setColor(color)
+            d.cornerRadius = Ui.dp(this, 10).toFloat()
+            d.setStroke(1, stroke)
+            return d
+        }
+        val normal = chipBg(if (active) Ui.GOLD_TINT else Ui.SUNKEN, if (active) Ui.borderOf(Ui.GOLD) else Ui.STROKE)
+        val pressed = chipBg(Ui.GOLD_TINT, Ui.borderOf(Ui.GOLD))
+        val states = android.graphics.drawable.StateListDrawable()
+        states.addState(intArrayOf(android.R.attr.state_pressed), pressed)
+        states.addState(intArrayOf(), normal)
+        tv.background = states
+        tv.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5))
+        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        lp.rightMargin = Ui.dp(this, 8)
+        row.addView(tv, lp)
+        tv.setOnClickListener { onClick() }
+    }
+
+    /** The Clipboard shelf: what is on the clipboard now, and the saved copies. */
+    private fun renderClipboard() {
+        chipsBox?.visibility = View.GONE
+        val copies = prefs.clipHistory()
+        phrasesLabel?.text = "CLIPBOARD · ${copies.size}"
+        val now = Variables.clipboardText(this)
+        if (now.isNotBlank()) {
+            val c = Ui.rowCard(listBox)
+            val head = Ui.text(c, "On the clipboard now", 12f, Ui.GOLD)
+            head.setTypeface(head.typeface, android.graphics.Typeface.BOLD)
+            val body = Ui.text(c, now, 14f, Ui.TEXT)
+            body.maxLines = 2
+            body.ellipsize = android.text.TextUtils.TruncateAt.END
+            if (copies.none { it == now }) {
+                Ui.navRow(listBox, "Save the current clipboard as a copy") {
+                    prefs.addClip(now)
+                    refreshList()
+                }
+            }
+        }
+        if (copies.isEmpty()) {
+            Ui.text(listBox, "No saved copies yet. Copies saved from the assistant land here.", 14f, Ui.MUTED)
+            return
+        }
+        for (copy in copies) {
+            val c = Ui.rowCard(listBox)
+            val body = Ui.text(c, copy, 14f, Ui.TEXT)
+            body.maxLines = 2
+            body.ellipsize = android.text.TextUtils.TruncateAt.END
+            Ui.pressable(c)
+            c.setOnClickListener {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("lemma", copy))
+                Toast.makeText(this, "Copied.", Toast.LENGTH_SHORT).show()
+            }
+            c.setOnLongClickListener {
+                Ui.confirm(
+                    this, "Delete this saved copy?", null,
+                    confirmLabel = "Delete", danger = true
+                ) {
+                    prefs.removeClip(copy)
                     refreshList()
                 }
                 true
@@ -451,6 +719,7 @@ class MainActivity : Activity() {
         for (p in db.allPhrases()) {
             val o = JSONObject()
             o.put("shortcut", p.shortcut); o.put("phrase", p.phrase); o.put("note", p.note); o.put("kind", p.kind)
+            o.put("category", p.category)
             o.put("oSmartCase", p.oSmartCase); o.put("oAppendSpace", p.oAppendSpace)
             o.put("oTrigger", p.oTrigger); o.put("oInstant", p.oInstant)
             o.put("oWithinWords", p.oWithinWords); o.put("oUndo", p.oUndo)
@@ -475,6 +744,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val PAGE = 50
         private const val REQ_IMPORT = 501
         private const val REQ_EXPORT_CSV = 502
         private const val REQ_EXPORT_JSON = 503

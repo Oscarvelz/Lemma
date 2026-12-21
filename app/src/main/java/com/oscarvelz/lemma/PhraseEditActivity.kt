@@ -30,6 +30,8 @@ class PhraseEditActivity : Activity() {
     private lateinit var itemsCard: LinearLayout
     private lateinit var varsCard: LinearLayout
     private var pinned: Boolean = false
+    private var category: String = ""
+    private var categorySetter: ((String) -> Unit)? = null
 
     // Per-phrase overrides: -1 follow global, 0 off, 1 on. The labels are
     // the Settings labels verbatim, in the Settings order: two surfaces
@@ -127,6 +129,7 @@ class PhraseEditActivity : Activity() {
             }
         }
         noteField = Ui.field(main, "Note (optional)")
+        categorySetter = Ui.categoryRow(this, main, db, "") { category = it }
         pinnedSwitch = Ui.switchRow(main, "Pin to the top of every list", false) { pinned = it }
         errorLine = Ui.text(main, "", 13f, Ui.RED_SOFT)
         errorLine.visibility = View.GONE
@@ -303,6 +306,8 @@ class PhraseEditActivity : Activity() {
         shortcutField.setText(p.shortcut)
         phraseField.setText(p.phrase)
         noteField.setText(p.note)
+        category = p.category
+        categorySetter?.invoke(p.category)
         kindPos = p.kind
         kindValue.text = if (p.kind == 1) "List of phrases" else "Phrase"
         applyKindVisibility(p.kind)
@@ -352,6 +357,7 @@ class PhraseEditActivity : Activity() {
         p.kind = kind
         p.phrase = if (kind == 0) phraseField.text.toString() else ""
         p.note = noteField.text.toString().trim()
+        p.category = category
         p.pinned = if (pinned) 1 else 0
         p.oSmartCase = overrideVals["smart"] ?: -1
         p.oAppendSpace = overrideVals["space"] ?: -1

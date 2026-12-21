@@ -27,6 +27,8 @@ class ImageEditActivity : Activity() {
     private lateinit var errorLine: TextView
     private var pinSwitch: Switch? = null
     private var pinned: Boolean = false
+    private var category: String = ""
+    private var categorySetter: ((String) -> Unit)? = null
 
     /** The stored file name of the image as it will be saved. */
     private var imageName: String = ""
@@ -72,6 +74,7 @@ class ImageEditActivity : Activity() {
         Ui.sectionLabel(main, "The shortcut")
         shortcutField = Ui.field(main, "Shortcut, e.g. logo")
         noteField = Ui.field(main, "Note (optional)")
+        categorySetter = Ui.categoryRow(this, main, db, "") { category = it }
         pinSwitch = Ui.switchRow(main, "Pin to the top of every list", pinned) { pinned = it }
         errorLine = Ui.text(main, "", 13f, Ui.RED_SOFT)
         errorLine.visibility = View.GONE
@@ -98,6 +101,8 @@ class ImageEditActivity : Activity() {
         val p = db.getById(editingId) ?: return
         shortcutField.setText(p.shortcut)
         noteField.setText(p.note)
+        category = p.category
+        categorySetter?.invoke(p.category)
         pinned = p.pinned == 1
         pinSwitch?.isChecked = pinned
         imageName = p.phrase
@@ -160,6 +165,7 @@ class ImageEditActivity : Activity() {
         p.kind = 3
         p.phrase = imageName
         p.note = noteField.text.toString().trim()
+        p.category = category
         p.pinned = if (pinned) 1 else 0
         db.save(p)
         // A replaced picture leaves no orphan behind.

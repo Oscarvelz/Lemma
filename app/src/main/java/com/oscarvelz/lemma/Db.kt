@@ -23,10 +23,12 @@ data class Phrase(
     // the assistant put the phrases Oscar actually uses first.
     var pinned: Int = 0,
     var useCount: Long = 0,
-    var lastUsed: Long = 0
+    var lastUsed: Long = 0,
+    // The user's own filing: one category name per shortcut, empty = none.
+    var category: String = ""
 )
 
-class LemmaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "lemma.db", null, 2) {
+class LemmaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "lemma.db", null, 3) {
 
     // Every write bumps the version counter in Prefs, so the engine's
     // in-memory copy of the book knows when to reload.
@@ -40,7 +42,7 @@ class LemmaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "lemma.db
                 " o_trigger INTEGER NOT NULL DEFAULT -1, o_instant INTEGER NOT NULL DEFAULT -1," +
                 " o_within INTEGER NOT NULL DEFAULT -1, o_undo INTEGER NOT NULL DEFAULT -1," +
                 " pinned INTEGER NOT NULL DEFAULT 0, use_count INTEGER NOT NULL DEFAULT 0," +
-                " last_used INTEGER NOT NULL DEFAULT 0)"
+                " last_used INTEGER NOT NULL DEFAULT 0, category TEXT NOT NULL DEFAULT '')"
         )
         db.execSQL(
             "CREATE TABLE list_items(id INTEGER PRIMARY KEY AUTOINCREMENT, phrase_id INTEGER NOT NULL," +
@@ -67,6 +69,9 @@ class LemmaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "lemma.db
             db.execSQL("ALTER TABLE phrases ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE phrases ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0")
         }
+        if (old < 3) {
+            db.execSQL("ALTER TABLE phrases ADD COLUMN category TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     private fun fromCursor(c: android.database.Cursor): Phrase {
@@ -76,13 +81,14 @@ class LemmaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "lemma.db
         p.oSmartCase = c.getInt(5); p.oAppendSpace = c.getInt(6); p.oTrigger = c.getInt(7)
         p.oInstant = c.getInt(8); p.oWithinWords = c.getInt(9); p.oUndo = c.getInt(10)
         p.pinned = c.getInt(11); p.useCount = c.getLong(12); p.lastUsed = c.getLong(13)
+        p.category = c.getString(14) ?: ""
         return p
     }
 
     private val cols = arrayOf(
         "id", "shortcut", "phrase", "note", "kind",
         "o_smart", "o_space", "o_trigger", "o_instant", "o_within", "o_undo",
-        "pinned", "use_count", "last_used"
+        "pinned", "use_count", "last_used", "category"
     )
 
     private val listOrder = "pinned DESC, use_count DESC, last_used DESC, shortcut COLLATE NOCASE"
@@ -111,8 +117,8 @@ class LemmaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "lemma.db
         val q = "%$query%"
         val out = ArrayList<Phrase>()
         readableDatabase.query(
-            "phrases", cols, "shortcut LIKE ? OR phrase LIKE ? OR note LIKE ?",
-            arrayOf(q, q, q), null, null, listOrder
+            "phrases", cols, "shortcut LIKE ? OR phrase LIKE ? OR note LIKE ? OR category LIKE ?",
+            arrayOf(q, q, q, q), null, null, listOrder
         ).use { c -> while (c.moveToNext()) out.add(fromCursor(c)) }
         // The hint promises what the eye sees: a list is found by the text
         // of its items, and an action by the names of its steps, not by
@@ -169,7 +175,7 @@ class LemmaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "lemma.db
         v.put("shortcut", p.shortcut); v.put("phrase", p.phrase); v.put("note", p.note); v.put("kind", p.kind)
         v.put("o_smart", p.oSmartCase); v.put("o_space", p.oAppendSpace); v.put("o_trigger", p.oTrigger)
         v.put("o_instant", p.oInstant); v.put("o_within", p.oWithinWords); v.put("o_undo", p.oUndo)
-        v.put("pinned", p.pinned)
+        v.put("pinned", p.pinned); v.put("category", p.category)
         val db = writableDatabase
         val id = if (p.id == 0L) {
             // The counters belong to a new record only. On update they are
@@ -280,6 +286,15 @@ class LemmaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "lemma.db
             if (ownTx) db.endTransaction()
         }
         prefs.bumpDbVersion()
+    }
+
+    /** The category names in use, in the user's own spelling, A to Z. */
+    fun categories(): List<String> {
+        val out = ArrayList<String>()
+        readableDatabase.rawQuery(
+            "SELECT DISTINCT category FROM phrases WHERE category <> '' ORDER BY category COLLATE NOCASE", null
+        ).use { c -> while (c.moveToNext()) out.add(c.getString(0)) }
+        return out
     }
 
     fun count(): Int {

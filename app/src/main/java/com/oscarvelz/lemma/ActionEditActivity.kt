@@ -26,6 +26,8 @@ class ActionEditActivity : Activity() {
     private lateinit var errorLine: TextView
     private var pinSwitch: android.widget.Switch? = null
     private var pinned: Boolean = false
+    private var category: String = ""
+    private var categorySetter: ((String) -> Unit)? = null
     private var openFamily: String = "Select"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +41,8 @@ class ActionEditActivity : Activity() {
             if (p != null) {
                 shortcutField.setText(p.shortcut)
                 noteField.setText(p.note)
+                category = p.category
+                categorySetter?.invoke(p.category)
                 pinned = p.pinned == 1
                 pinSwitch?.isChecked = pinned
                 steps.clear()
@@ -67,6 +71,7 @@ class ActionEditActivity : Activity() {
         Ui.sectionLabel(main, "The action")
         shortcutField = Ui.field(main, "Shortcut, e.g. sel3")
         noteField = Ui.field(main, "Note (optional)")
+        categorySetter = Ui.categoryRow(this, main, db, "") { category = it }
         pinSwitch = Ui.switchRow(main, "Pin to the top of every list", pinned) { pinned = it }
         errorLine = Ui.text(main, "", 13f, Ui.RED_SOFT)
         errorLine.visibility = View.GONE
@@ -375,6 +380,7 @@ class ActionEditActivity : Activity() {
         p.shortcut = shortcut
         p.phrase = Actions.encode(steps)
         p.note = noteField.text.toString().trim()
+        p.category = category
         p.kind = 2
         p.pinned = if (pinned) 1 else 0
         db.save(p)

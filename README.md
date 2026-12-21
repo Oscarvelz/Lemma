@@ -20,6 +20,17 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.7.0: the organization Oscar asked for after living with the
+  imported book. Home carries the original app's bottom tabs, pinned so
+  they never scroll away: Phrases, Images, Actions, Clipboard (the
+  saved copies live there now, tap to put one back on the clipboard).
+  Every shortcut can carry a category, set in its editor from the
+  categories in use or a new name; the library shelves filter by
+  category chips, and the category rides the full backup. And the
+  scroll freeze is cured at its cause: the list is built a page of 50
+  rows at a time with a Show more row, instead of all 480 rows as real
+  views in one ScrollView, and image thumbnails decode at thumbnail
+  size.
 - 1.6.0: the serious pass. Three blind judges (product, form,
   engineering) read the whole app cold and returned 68 findings; this
   release is their adjudicated cure wave, plus two orders of Oscar's.

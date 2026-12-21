@@ -427,6 +427,48 @@ object Ui {
         return host
     }
 
+    /**
+     * The category picker every editor carries: a row naming the current
+     * category, opening the house chooser with the categories in use, a
+     * door to name a new one, and No category. Returns a setter so an
+     * editor can refresh the row after loading an existing record.
+     */
+    fun categoryRow(
+        activity: Activity, parent: LinearLayout, db: LemmaDb,
+        initial: String, onPick: (String) -> Unit
+    ): (String) -> Unit {
+        var current = initial
+        val row = navRow(parent, "") { }
+        val labelTv = row.getChildAt(0) as TextView
+        fun paint() {
+            labelTv.text = if (current.isEmpty()) "Category: none" else "Category: $current"
+        }
+        paint()
+        row.setOnClickListener {
+            val cats = db.categories()
+            val items = ArrayList<String>()
+            items.add("No category")
+            items.addAll(cats)
+            items.add("New category…")
+            val found = cats.indexOf(current)
+            val sel = if (current.isEmpty() || found < 0) 0 else found + 1
+            choose(activity, "Category", items, sel) { which ->
+                when {
+                    which == 0 -> { current = ""; paint(); onPick("") }
+                    which == items.size - 1 -> input(
+                        activity, "New category", "Name the category for this shortcut.",
+                        if (found < 0) current else "", false, "Use it"
+                    ) { name ->
+                        current = name.trim()
+                        paint(); onPick(current)
+                    }
+                    else -> { current = cats[which - 1]; paint(); onPick(current) }
+                }
+            }
+        }
+        return { v -> current = v; paint() }
+    }
+
     /** Two equal columns in one row, for paired secondary actions. */
     fun rowOfTwo(parent: ViewGroup): LinearLayout {
         val rowLay = LinearLayout(parent.context)

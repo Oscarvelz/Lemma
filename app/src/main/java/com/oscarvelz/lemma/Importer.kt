@@ -73,6 +73,7 @@ object Importer {
             val p = existing ?: Phrase()
             p.shortcut = sc
             p.note = o.optString("note", "")
+            if (o.has("category")) p.category = o.optString("category", "")
             p.kind = kind
             if (o.has("oSmartCase")) p.oSmartCase = o.optInt("oSmartCase", -1)
             if (o.has("oAppendSpace")) p.oAppendSpace = o.optInt("oAppendSpace", -1)
