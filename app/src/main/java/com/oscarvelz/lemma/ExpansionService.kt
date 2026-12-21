@@ -1093,7 +1093,11 @@ class ExpansionService : AccessibilityService() {
                     addRow(tv)
                 }
             }
-            for (p in list) {
+            // The panel is built a page at a time, like Home: with a book
+            // of 556, building every row froze the panel the same way it
+            // froze the Home list. Typing narrows the list; 60 rows are
+            // always a finger away.
+            for (p in list.take(60)) {
                 val pin = if (p.pinned == 1) "★  " else ""
                 if (p.kind == 3) {
                     // An image row carries its picture: a thumbnail at the
@@ -1103,7 +1107,16 @@ class ExpansionService : AccessibilityService() {
                     host.gravity = android.view.Gravity.CENTER_VERTICAL
                     val iv = android.widget.ImageView(this)
                     try {
-                        val bmp = android.graphics.BitmapFactory.decodeFile(Images.file(this, p.phrase).absolutePath)
+                        val path = Images.file(this, p.phrase).absolutePath
+                        val opts = android.graphics.BitmapFactory.Options()
+                        opts.inJustDecodeBounds = true
+                        android.graphics.BitmapFactory.decodeFile(path, opts)
+                        var sample = 1
+                        val target = Ui.dp(this, 48)
+                        while (opts.outWidth / (sample * 2) >= target && opts.outHeight / (sample * 2) >= target) sample *= 2
+                        opts.inJustDecodeBounds = false
+                        opts.inSampleSize = sample
+                        val bmp = android.graphics.BitmapFactory.decodeFile(path, opts)
                         if (bmp != null) iv.setImageBitmap(bmp)
                     } catch (_: Exception) {}
                     val ilp = LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40))
@@ -1145,6 +1158,9 @@ class ExpansionService : AccessibilityService() {
                     }
                 }
                 addRow(tv)
+            }
+            if (list.size > 60) {
+                addRow(row("${list.size - 60} more. Keep typing to narrow it down.", 14f))
             }
             if (list.isEmpty()) {
                 // Two different facts, two different sentences: an empty
