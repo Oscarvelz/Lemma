@@ -145,26 +145,8 @@ class MainActivity : Activity() {
         listBox.orientation = LinearLayout.VERTICAL
         searchCard.addView(listBox)
 
-        // Doors and data: where the app takes you, and where its book
-        // moves. It sits under the library: the shelf is the hero of
-        // this screen, the doors are its servants.
-        val doors = Ui.card(root)
-        Ui.sectionLabel(doors, "Doors and data")
-        Ui.navRow(doors, "Open the assistant") {
-            // A door into a dead engine used to fail in total silence. When
-            // the engine is off, the door leads to the repair screen.
-            if (EngineState.engineOn(this)) CompanionService.showAssistant(this)
-            else startActivity(Intent(this, SurvivalActivity::class.java))
-        }
-        Ui.navRow(doors, "Survival — keep the engine alive") { startActivity(Intent(this, SurvivalActivity::class.java)) }
-        Ui.navRow(doors, "Import or restore") { pickImport() }
-        Ui.navRow(doors, "Export") {
-            Ui.choose(
-                this, "Export",
-                listOf("CSV (phrases only)", "Full backup (everything)")
-            ) { which -> pickExport(csv = which == 0) }
-        }
-        Ui.navRow(doors, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        // Doors and data no longer sits on this screen: it lives behind
+        // the icon in the header's top right corner (see showDoors()).
 
         // First run of 1.4: two example actions so the new kind can be tried
         // the minute it lands. sel3 selects the last three words; cp3 selects
@@ -306,20 +288,11 @@ class MainActivity : Activity() {
             2 -> ActionEditActivity::class.java
             else -> PhraseEditActivity::class.java
         }
-        val door = if (setupDone) {
-            Ui.button(box, label) { startActivity(Intent(this, target)) }
-        } else {
-            Ui.ghostButton(box, label) { startActivity(Intent(this, target)) }
-        }
-        door.setTypeface(door.typeface, android.graphics.Typeface.BOLD)
-        val plus = resources.getDrawable(R.drawable.ic_plus, theme)
-        plus.setTint(if (setupDone) Ui.ON_ACCENT else Ui.GOLD)
-        val plusSize = Ui.dp(this, 18)
-        plus.setBounds(0, 0, plusSize, plusSize)
-        door.setCompoundDrawables(plus, null, null, null)
-        door.compoundDrawablePadding = Ui.dp(this, 8)
+        box.addView(doorGroup(label, setupDone) { startActivity(Intent(this, target)) })
         if (tab == 0) {
-            Ui.navRow(box, "New phrase from the clipboard") {
+            // The two bubbles breathe: a real gap between the filled
+            // door and the clipboard row under it.
+            val row = Ui.navRow(box, "New phrase from the clipboard") {
                 val clip = Variables.clipboardText(this)
                 if (clip.isBlank()) {
                     Toast.makeText(this, "The clipboard is empty. Copy some text first.", Toast.LENGTH_LONG).show()
@@ -328,6 +301,89 @@ class MainActivity : Activity() {
                     i.putExtra("prefill_phrase", clip)
                     startActivity(i)
                 }
+            }
+            (row.layoutParams as? LinearLayout.LayoutParams)?.topMargin = Ui.dp(this, 12)
+        }
+    }
+
+    /**
+     * The creation door as one centered group: the plus and the label
+     * sit together in the middle of the button, not a plus stranded at
+     * the left edge with the label centered without it.
+     */
+    private fun doorGroup(label: String, filled: Boolean, onClick: () -> Unit): LinearLayout {
+        val host = LinearLayout(this)
+        host.orientation = LinearLayout.HORIZONTAL
+        host.gravity = android.view.Gravity.CENTER
+        host.minimumHeight = Ui.dp(this, 52)
+        fun grad(top: Int, bottom: Int): android.graphics.drawable.GradientDrawable {
+            val d = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(top, bottom)
+            )
+            d.cornerRadius = Ui.dp(this, 12).toFloat()
+            return d
+        }
+        fun tintBox(pressed: Boolean): android.graphics.drawable.GradientDrawable {
+            val d = android.graphics.drawable.GradientDrawable()
+            d.setColor(if (pressed) Ui.pressedTintOf(Ui.GOLD) else Ui.GOLD_TINT)
+            d.cornerRadius = Ui.dp(this, 12).toFloat()
+            d.setStroke(1, Ui.borderOf(Ui.GOLD))
+            return d
+        }
+        val states = android.graphics.drawable.StateListDrawable()
+        if (filled) {
+            states.addState(intArrayOf(android.R.attr.state_pressed), grad(Ui.ACCENT_LO, Ui.ACCENT_HI))
+            states.addState(intArrayOf(), grad(Ui.ACCENT_HI, Ui.ACCENT_LO))
+        } else {
+            states.addState(intArrayOf(android.R.attr.state_pressed), tintBox(true))
+            states.addState(intArrayOf(), tintBox(false))
+        }
+        host.background = states
+        val fg = if (filled) Ui.ON_ACCENT else Ui.GOLD
+        val plus = android.widget.ImageView(this)
+        plus.setImageResource(R.drawable.ic_plus)
+        plus.setColorFilter(fg, android.graphics.PorterDuff.Mode.SRC_IN)
+        host.addView(plus, LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)))
+        val tv = android.widget.TextView(this)
+        tv.text = label
+        tv.textSize = 15f
+        tv.setTextColor(fg)
+        tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
+        val tlp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        tlp.leftMargin = Ui.dp(this, 8)
+        host.addView(tv, tlp)
+        host.setOnClickListener { onClick() }
+        return host
+    }
+
+    /**
+     * Doors and data, behind the header's corner icon: the assistant,
+     * Survival, import, export and settings, in one house list.
+     */
+    private fun showDoors() {
+        Ui.choose(
+            this, "Doors and data",
+            listOf(
+                "Open the assistant",
+                "Survival — keep the engine alive",
+                "Import or restore",
+                "Export",
+                "Settings"
+            )
+        ) { which ->
+            when (which) {
+                // A door into a dead engine used to fail in total
+                // silence. When the engine is off, it leads to repair.
+                0 -> if (EngineState.engineOn(this)) CompanionService.showAssistant(this)
+                else startActivity(Intent(this, SurvivalActivity::class.java))
+                1 -> startActivity(Intent(this, SurvivalActivity::class.java))
+                2 -> pickImport()
+                3 -> Ui.choose(
+                    this, "Export",
+                    listOf("CSV (phrases only)", "Full backup (everything)")
+                ) { w -> pickExport(csv = w == 0) }
+                4 -> startActivity(Intent(this, SettingsActivity::class.java))
             }
         }
     }
@@ -427,7 +483,25 @@ class MainActivity : Activity() {
         st.setTextColor(Ui.MUTED)
         statusLine.addView(st)
         headText.addView(statusLine)
-        headRow.addView(headText)
+        headRow.addView(headText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        // The doors live in the top right corner now, behind one icon
+        // that holds them: tap it and they appear.
+        val doorsBtn = LinearLayout(this)
+        doorsBtn.orientation = LinearLayout.VERTICAL
+        doorsBtn.gravity = android.view.Gravity.CENTER
+        val dbBg = android.graphics.drawable.GradientDrawable()
+        dbBg.setColor(Ui.GOLD_TINT)
+        dbBg.cornerRadius = Ui.dp(this, 12).toFloat()
+        dbBg.setStroke(1, Ui.borderOf(Ui.GOLD))
+        doorsBtn.background = dbBg
+        doorsBtn.contentDescription = "Doors and data"
+        val doorsIcon = android.widget.ImageView(this)
+        doorsIcon.setImageResource(R.drawable.ic_doors)
+        doorsIcon.setColorFilter(Ui.GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
+        doorsBtn.addView(doorsIcon, LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)))
+        Ui.pressable(doorsBtn, 12)
+        doorsBtn.setOnClickListener { showDoors() }
+        headRow.addView(doorsBtn, LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)))
         header.addView(headRow)
         val hb = android.graphics.drawable.GradientDrawable()
         hb.setColor(Ui.CARD)

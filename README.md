@@ -20,6 +20,13 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.8.1: two orders from Oscar's screenshots of 1.8.0. The creation
+  card's two bubbles breathe (a real 12dp gap between the filled door
+  and the clipboard row), and the door itself is rebuilt as one
+  centered group, the plus and the label together in the middle. And
+  Doors and data leaves the Home flow: it lives behind one icon in
+  the header's top right corner (a framed card holding four dots),
+  which opens the five doors as a house list.
 - 1.8.0: the tab bar, designed. Oscar's verdict on 1.7.0 was that the
   bar was function without form, and that creation did not belong to
   the shelves. Two specialist briefs (composition, icon family) later:
