@@ -29,17 +29,6 @@ class RestartReceiver : BroadcastReceiver() {
     }
 }
 
-/** A manifest door for the assistant broadcast, in case the dynamic one is gone. */
-class AssistantReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == ExpansionService.ACTION_SHOW_ASSISTANT) {
-            val relay = Intent(ExpansionService.ACTION_SHOW_ASSISTANT)
-            relay.setPackage(ctx.packageName)
-            ctx.sendBroadcast(relay)
-        }
-    }
-}
-
 object Persistence {
     /** Ask Android to restart the companion in about a second. */
     fun scheduleRestart(ctx: Context) {

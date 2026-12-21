@@ -20,6 +20,16 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.5.1: cure for the assistant's flicker. A manifest receiver whose job
+  was to relay the "show assistant" broadcast re-sent that same broadcast
+  every time it arrived, so one tap on any assistant door (tile,
+  notification, Home row) started an endless loop: the panel rebuilt
+  itself dozens of times a second, flickered, and no button ever reacted
+  because the view under the finger kept being replaced. The relay is
+  deleted; the engine's own receiver is the only door, which is all the
+  assistant ever needed, since the panel is built by the engine itself.
+  The loop survived from 1.0 unnoticed because the assistant had never
+  been summoned on the phone before 1.5 gave it a front door.
 - 1.5: the voltage raise. A theme engine with three complete themes
   sharing one geometry (Obsidian Gold, Midnight Navy, Ivory Bronze),
   chosen in Settings under Appearance and applied to every surface,

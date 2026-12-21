@@ -96,13 +96,5 @@
             android:name=".RestartReceiver"
             android:exported="false" />
 
-        <receiver
-            android:name=".AssistantReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.oscarvelz.lemma.SHOW_ASSISTANT" />
-            </intent-filter>
-        </receiver>
-
     </application>
 </manifest>

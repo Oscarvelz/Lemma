@@ -84,6 +84,10 @@ class ExpansionService : AccessibilityService() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs.serviceAlive = true
         prefs.serviceConnectedAt = System.currentTimeMillis()
+        // This dynamic receiver is the ONLY door for the assistant broadcast.
+        // A manifest receiver relaying the same action re-sent it forever:
+        // the panel rebuilt itself dozens of times a second, flickering,
+        // and no tap ever landed (found live on the 1.5.0 phone test).
         val f = IntentFilter(ACTION_SHOW_ASSISTANT)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(assistantReceiver, f, Context.RECEIVER_NOT_EXPORTED)
