@@ -28,7 +28,7 @@ class MainActivity : Activity() {
     private var searchField: EditText? = null
     private var query: String = ""
     private var captionView: android.widget.TextView? = null
-    private var chipsBox: LinearLayout? = null
+    private var filterBox: LinearLayout? = null
     private var createBox: LinearLayout? = null
 
     // The bottom tabs, as in the original app: the essentials below, one
@@ -126,9 +126,9 @@ class MainActivity : Activity() {
         val searchCard = Ui.card(root)
         phrasesLabel = Ui.sectionLabel(searchCard, "Your phrases")
         captionView = Ui.text(searchCard, "Tap a row to edit it. Hold it to delete it.", 12f, Ui.MUTED)
-        chipsBox = LinearLayout(this)
-        chipsBox?.orientation = LinearLayout.VERTICAL
-        searchCard.addView(chipsBox)
+        filterBox = LinearLayout(this)
+        filterBox?.orientation = LinearLayout.VERTICAL
+        searchCard.addView(filterBox)
         val search = Ui.searchField(searchCard, "Search shortcuts, phrases, notes")
         searchField = search
         search.addTextChangedListener(object : TextWatcher {
@@ -362,9 +362,13 @@ class MainActivity : Activity() {
      * Survival, import, export and settings, in one house list.
      */
     private fun showDoors() {
+        val paused = prefs.enginePaused
         Ui.choose(
             this, "Doors and data",
             listOf(
+                // The owner's off switch, first in the doors: one tap
+                // turns Lemma off, one tap turns it back on.
+                if (paused) "Turn Lemma on" else "Turn Lemma off",
                 "Open the assistant",
                 "Survival — keep the engine alive",
                 "Import or restore",
@@ -373,17 +377,22 @@ class MainActivity : Activity() {
             )
         ) { which ->
             when (which) {
+                0 -> {
+                    prefs.enginePaused = !paused
+                    CompanionService.start(this)
+                    renderHeader()
+                }
                 // A door into a dead engine used to fail in total
                 // silence. When the engine is off, it leads to repair.
-                0 -> if (EngineState.engineOn(this)) CompanionService.showAssistant(this)
+                1 -> if (EngineState.engineOn(this) && !prefs.enginePaused) CompanionService.showAssistant(this)
                 else startActivity(Intent(this, SurvivalActivity::class.java))
-                1 -> startActivity(Intent(this, SurvivalActivity::class.java))
-                2 -> pickImport()
-                3 -> Ui.choose(
+                2 -> startActivity(Intent(this, SurvivalActivity::class.java))
+                3 -> pickImport()
+                4 -> Ui.choose(
                     this, "Export",
                     listOf("CSV (phrases only)", "Full backup (everything)")
                 ) { w -> pickExport(csv = w == 0) }
-                4 -> startActivity(Intent(this, SettingsActivity::class.java))
+                5 -> startActivity(Intent(this, SettingsActivity::class.java))
             }
         }
     }
@@ -449,7 +458,8 @@ class MainActivity : Activity() {
     private fun renderHeader() {
         val header = headerCard ?: return
         header.removeAllViews()
-        val alive = EngineState.engineOn(this)
+        val paused = prefs.enginePaused
+        val alive = EngineState.engineOn(this) && !paused
         val headRow = LinearLayout(this)
         headRow.orientation = LinearLayout.HORIZONTAL
         headRow.gravity = android.view.Gravity.CENTER_VERTICAL
@@ -472,13 +482,17 @@ class MainActivity : Activity() {
         val dot = View(this)
         val dd = android.graphics.drawable.GradientDrawable()
         dd.shape = android.graphics.drawable.GradientDrawable.OVAL
-        dd.setColor(if (alive) Ui.GREEN else Ui.RED)
+        dd.setColor(if (paused) Ui.GOLD else if (alive) Ui.GREEN else Ui.RED)
         dot.background = dd
         val dlp = LinearLayout.LayoutParams(Ui.dp(this, 9), Ui.dp(this, 9))
         dlp.rightMargin = Ui.dp(this, 8)
         statusLine.addView(dot, dlp)
         val st = android.widget.TextView(this)
-        st.text = if (alive) "Engine on" else "Engine off — tap to repair"
+        st.text = when {
+            paused -> "Paused — tap to turn on"
+            alive -> "Engine on"
+            else -> "Engine off — tap to repair"
+        }
         st.textSize = 12f
         st.setTextColor(Ui.MUTED)
         statusLine.addView(st)
@@ -506,7 +520,17 @@ class MainActivity : Activity() {
         val hb = android.graphics.drawable.GradientDrawable()
         hb.setColor(Ui.CARD)
         hb.cornerRadius = Ui.dp(this, 16).toFloat()
-        if (alive) {
+        if (paused) {
+            // Paused is the owner's own switch, not a failure: the card
+            // wears the plain border and a tap turns Lemma back on.
+            hb.setStroke(1, Ui.STROKE)
+            header.background = hb
+            header.setOnClickListener {
+                prefs.enginePaused = false
+                CompanionService.start(this)
+                renderHeader()
+            }
+        } else if (alive) {
             hb.setStroke(1, Ui.STROKE)
             header.background = hb
             header.setOnClickListener(null)
@@ -556,7 +580,7 @@ class MainActivity : Activity() {
         // a filter that matches nothing here is dropped, not carried.
         val cf0 = categoryFilter
         if (cf0 != null && all.none { it.category == cf0 }) categoryFilter = null
-        renderChips(all)
+        renderFilter(all)
         var items = if (query.isEmpty()) all else db.search(query).filter { it.kind in kinds }
         val cf = categoryFilter
         if (cf != null) items = items.filter { it.category == cf }
@@ -634,32 +658,26 @@ class MainActivity : Activity() {
                 3 -> "image"
                 else -> ""
             }
+            // The tags are small print now, not pills: two bordered boxes
+            // on one line ate the row's air and its width (Oscar's
+            // screenshot, 2026-12-21). Plain text, gold for the kind,
+            // muted for the category.
             if (tagText.isNotEmpty()) {
                 val tagTv = android.widget.TextView(this)
                 tagTv.text = tagText
                 tagTv.textSize = 11f
                 tagTv.setTextColor(Ui.GOLD)
-                val tb = android.graphics.drawable.GradientDrawable()
-                tb.setColor(Ui.GOLD_TINT)
-                tb.cornerRadius = Ui.dp(this, 8).toFloat()
-                tb.setStroke(1, Ui.borderOf(Ui.GOLD))
-                tagTv.background = tb
-                tagTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3))
                 headRow.addView(tagTv)
             }
-            if (p.category.isNotEmpty()) {
+            // Under its own filter the category names itself on every
+            // row: pure repetition, so it is only printed under All.
+            if (p.category.isNotEmpty() && categoryFilter == null) {
                 val catTv = android.widget.TextView(this)
                 catTv.text = p.category
                 catTv.textSize = 11f
                 catTv.setTextColor(Ui.MUTED)
                 catTv.maxLines = 1
                 catTv.ellipsize = android.text.TextUtils.TruncateAt.END
-                val cb = android.graphics.drawable.GradientDrawable()
-                cb.setColor(Ui.SUNKEN)
-                cb.cornerRadius = Ui.dp(this, 8).toFloat()
-                cb.setStroke(1, Ui.STROKE)
-                catTv.background = cb
-                catTv.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3))
                 val clp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 clp.leftMargin = Ui.dp(this, 8)
                 headRow.addView(catTv, clp)
@@ -726,11 +744,16 @@ class MainActivity : Activity() {
     }
 
     /** The category chips of this shelf: All, each category in use, No category. */
-    private fun renderChips(tabItems: List<Phrase>) {
-        val box = chipsBox ?: return
+    /**
+     * The category filter: one selector row that breathes, not a strip
+     * of chips crowded against the search field (Oscar's screenshots,
+     * 2026-12-21). The row names the standing selection with its count;
+     * tapping it opens the chooser, where every category carries its
+     * count and the biggest lead.
+     */
+    private fun renderFilter(tabItems: List<Phrase>) {
+        val box = filterBox ?: return
         box.removeAllViews()
-        // A smart filter, not a basic one: every chip carries its count,
-        // and the shelf's biggest categories lead the row.
         val counts = tabItems.filter { it.category.isNotEmpty() }
             .groupingBy { it.category }.eachCount()
         if (counts.isEmpty()) {
@@ -738,66 +761,31 @@ class MainActivity : Activity() {
             return
         }
         box.visibility = View.VISIBLE
-        val scroll = android.widget.HorizontalScrollView(this)
-        scroll.isHorizontalScrollBarEnabled = false
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        scroll.addView(row)
-        box.addView(scroll)
-        addChip(row, "All · ${tabItems.size}", categoryFilter == null) {
-            categoryFilter = null
-            shownCount = PAGE
-            refreshList()
+        val current = when (val cf = categoryFilter) {
+            null -> "All · ${tabItems.size}"
+            "" -> "No category · ${tabItems.count { it.category.isEmpty() }}"
+            else -> "$cf · ${counts[cf] ?: 0}"
         }
-        val cats = counts.entries
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() })
-            .map { it.key }
-        for (c in cats) {
-            addChip(row, "$c · ${counts[c]}", categoryFilter == c) {
-                categoryFilter = c
+        Ui.navRow(box, "Category: $current") {
+            val labels = ArrayList<String>()
+            val values = ArrayList<String?>()
+            labels.add("All · ${tabItems.size}"); values.add(null)
+            val cats = counts.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() })
+            for (e in cats) { labels.add("${e.key} · ${e.value}"); values.add(e.key) }
+            val unc = tabItems.count { it.category.isEmpty() }
+            if (unc > 0) { labels.add("No category · $unc"); values.add("") }
+            Ui.choose(this, "Filter by category", labels) { which ->
+                categoryFilter = values[which]
                 shownCount = PAGE
                 refreshList()
             }
         }
-        val uncategorized = tabItems.count { it.category.isEmpty() }
-        if (uncategorized > 0) {
-            addChip(row, "No category · $uncategorized", categoryFilter == "") {
-                categoryFilter = ""
-                shownCount = PAGE
-                refreshList()
-            }
-        }
-    }
-
-    private fun addChip(row: LinearLayout, label: String, active: Boolean, onClick: () -> Unit) {
-        val tv = android.widget.TextView(this)
-        tv.text = label
-        tv.textSize = 12f
-        tv.setTextColor(if (active) Ui.GOLD else Ui.MUTED)
-        if (active) tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
-        fun chipBg(color: Int, stroke: Int): android.graphics.drawable.GradientDrawable {
-            val d = android.graphics.drawable.GradientDrawable()
-            d.setColor(color)
-            d.cornerRadius = Ui.dp(this, 10).toFloat()
-            d.setStroke(1, stroke)
-            return d
-        }
-        val normal = chipBg(if (active) Ui.GOLD_TINT else Ui.SUNKEN, if (active) Ui.borderOf(Ui.GOLD) else Ui.STROKE)
-        val pressed = chipBg(Ui.GOLD_TINT, Ui.borderOf(Ui.GOLD))
-        val states = android.graphics.drawable.StateListDrawable()
-        states.addState(intArrayOf(android.R.attr.state_pressed), pressed)
-        states.addState(intArrayOf(), normal)
-        tv.background = states
-        tv.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5))
-        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        lp.rightMargin = Ui.dp(this, 8)
-        row.addView(tv, lp)
-        tv.setOnClickListener { onClick() }
     }
 
     /** The Clipboard shelf: what is on the clipboard now, and the saved copies. */
     private fun renderClipboard() {
-        chipsBox?.visibility = View.GONE
+        filterBox?.visibility = View.GONE
         val copies = prefs.clipHistory()
         phrasesLabel?.text = "CLIPBOARD · ${copies.size}"
         val now = Variables.clipboardText(this)

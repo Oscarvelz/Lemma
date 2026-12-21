@@ -30,10 +30,15 @@ class CompanionService : Service() {
             ACTION_SHOW_ASSISTANT -> {
                 // A door that broadcasts into a dead engine fails silently
                 // exactly when the user needs help. When the engine is off,
-                // the door leads to the repair screen instead.
-                if (EngineState.engineOn(this)) sendAssistantBroadcast()
+                // the door leads to the repair screen instead. Paused is
+                // the owner's own off: the door leads home, where the
+                // switch that resumes it lives.
+                if (EngineState.engineOn(this) && !Prefs(this).enginePaused) sendAssistantBroadcast()
                 else {
-                    val i = Intent(this, SurvivalActivity::class.java)
+                    val i = Intent(
+                        this,
+                        if (Prefs(this).enginePaused) MainActivity::class.java else SurvivalActivity::class.java
+                    )
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(i)
                 }
@@ -88,13 +93,23 @@ class CompanionService : Service() {
             this, 3, Intent(this, CompanionService::class.java).setAction(ACTION_OPEN_SURVIVAL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val on = EngineState.engineOn(this)
+        val paused = Prefs(this).enginePaused
+        val on = EngineState.engineOn(this) && !paused
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)
-            .setContentTitle(if (on) "Lemma is on" else "Lemma is off")
+            .setContentTitle(
+                when {
+                    paused -> "Lemma is paused"
+                    on -> "Lemma is on"
+                    else -> "Lemma is off"
+                }
+            )
             .setContentText(
-                if (on) "Type a shortcut and it expands."
-                else "The engine is off. Tap to repair."
+                when {
+                    paused -> "Turn it on from Lemma's doors, in the top right corner."
+                    on -> "Type a shortcut and it expands."
+                    else -> "The engine is off. Tap to repair."
+                }
             )
             .setContentIntent(openApp)
             .setOngoing(true)

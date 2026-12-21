@@ -15,17 +15,22 @@ class LemmaTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         val tile = qsTile ?: return
-        val on = EngineState.engineOn(this)
+        val paused = Prefs(this).enginePaused
+        val on = EngineState.engineOn(this) && !paused
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (android.os.Build.VERSION.SDK_INT >= 29) {
-            tile.subtitle = if (on) "On" else "Off — tap to repair"
+            tile.subtitle = when {
+                paused -> "Paused"
+                on -> "On"
+                else -> "Off — tap to repair"
+            }
         }
         tile.updateTile()
     }
 
     override fun onClick() {
         super.onClick()
-        if (EngineState.engineOn(this)) {
+        if (EngineState.engineOn(this) && !Prefs(this).enginePaused) {
             CompanionService.showAssistant(this)
         } else {
             val i = Intent(this, SurvivalActivity::class.java)

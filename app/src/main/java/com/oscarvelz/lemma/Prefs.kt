@@ -34,6 +34,10 @@ class Prefs(ctx: Context) {
     // The notification permission is asked once, on Home, not nagged.
     var askedNotifPermission: Boolean get() = sp.getBoolean("asked_notif", false); set(v) = put("asked_notif", v)
 
+    // The owner's off switch, flipped from the doors menu: while true,
+    // the engine ignores every field and draws nothing.
+    var enginePaused: Boolean get() = sp.getBoolean("engine_paused", false); set(v) = put("engine_paused", v)
+
     // The auto-sorter's learned model (JSON: category -> word -> count).
     var autoSortModel: String
         get() = sp.getString("autosort_model", "") ?: ""

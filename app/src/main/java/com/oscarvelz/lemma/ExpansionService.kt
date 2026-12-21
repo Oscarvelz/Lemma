@@ -55,7 +55,13 @@ class ExpansionService : AccessibilityService() {
 
     private data class UndoState(
         val pkg: String, val beforeText: String, val afterText: String,
-        val beforeSel: Int, val at: Long
+        val beforeSel: Int, val at: Long,
+        // Where the cursor stood right after the write, and whether the
+        // automatic backspace-undo may fire at all. Actions never allow
+        // it: their before and after differ by whole regions of text, so
+        // a heuristic misfire restores a field the user just cleaned.
+        // Their undo lives on the chip, where a tap is proof of intent.
+        val afterSel: Int = 0, val autoUndo: Boolean = true
     )
 
     // Where the assistant was opened from, so its insertion can find the
@@ -67,7 +73,7 @@ class ExpansionService : AccessibilityService() {
 
     private val assistantReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
-            if (intent.action == ACTION_SHOW_ASSISTANT) showAssistant()
+            if (intent.action == ACTION_SHOW_ASSISTANT && !prefs.enginePaused) showAssistant()
         }
     }
     private var receiverRegistered = false
@@ -211,6 +217,9 @@ class ExpansionService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != curPkg) {
             hidePanel(); hidePreview()
         }
+        // The owner's off switch (the doors menu): while Lemma is turned
+        // off, the engine sees nothing and draws nothing.
+        if (prefs.enginePaused) { hidePreview(); hidePanel(); pending = null; return }
         if (!prefs.appAllowed(pkg)) { hidePreview(); return }
         val node = focusedEditNode() ?: run { hidePreview(); return }
         // Password fields are out of bounds unless the user opts in: there
@@ -228,7 +237,7 @@ class ExpansionService : AccessibilityService() {
         curPkg = pkg; curText = text; curSel = sel
 
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
-            if (tryUndo(node, text)) return
+            if (tryUndo(node, text, sel, pkg)) return
             handleTextChange(node, text, sel, pkg)
         }
     }
@@ -310,7 +319,11 @@ class ExpansionService : AccessibilityService() {
         pending = null
         if (prefs.suggestionsEnabled && word.length >= 2) {
             val s = suggestions(word, prefs.suggestionMax)
-            if (s.isNotEmpty()) { showSuggestionChip(s, word); return }
+            // A count worth interrupting for is two or more near
+            // shortcuts. One near shortcut is reached faster by typing
+            // its next letter, and a chip that announces "1" on every
+            // other keystroke is noise, in Oscar's verdict.
+            if (s.size >= 2) { showSuggestionChip(s, word); return }
         }
         hidePreview()
     }
@@ -344,7 +357,7 @@ class ExpansionService : AccessibilityService() {
         val newText = before.substring(0, start) + insertion + before.substring(end)
         val newSel = start + cursorOffset
         lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
-            UndoState(pkg, before, newText, start + typed.length + if (trigger != null) 1 else 0, System.currentTimeMillis())
+            UndoState(pkg, before, newText, start + typed.length + if (trigger != null) 1 else 0, System.currentTimeMillis(), afterSel = newSel)
         else null
 
         if (tryReplace(node, pkg, newText, newSel, start, end, insertion)) {
@@ -496,9 +509,10 @@ class ExpansionService : AccessibilityService() {
         val base = fieldText.removeRange(cs, ce)
         val ok = executeSteps(node, p, fieldText, AState(base, cs, cs))
         if (ok) {
+            node.refresh()
             val after = node.text?.toString() ?: base
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
-                UndoState(pkg, fieldText, after, undoBeforeSel, System.currentTimeMillis())
+                UndoState(pkg, fieldText, after, undoBeforeSel, System.currentTimeMillis(), afterSel = cs, autoUndo = false)
             else null
             noteSuccess(pkg, p.id)
             showUndoChip()
@@ -526,9 +540,10 @@ class ExpansionService : AccessibilityService() {
         selEnd = selEnd.coerceIn(sel, cur.length)
         val ok = executeSteps(node, p, cur, AState(cur, sel, selEnd))
         if (ok) {
+            node.refresh()
             val after = node.text?.toString() ?: cur
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
-                UndoState(pkg, cur, after, sel, System.currentTimeMillis())
+                UndoState(pkg, cur, after, sel, System.currentTimeMillis(), afterSel = sel, autoUndo = false)
             else null
             noteSuccess(pkg, p.id)
             showUndoChip()
@@ -606,11 +621,24 @@ class ExpansionService : AccessibilityService() {
         return false
     }
 
-    private fun tryUndo(node: AccessibilityNodeInfo, text: String): Boolean {
+    private fun tryUndo(node: AccessibilityNodeInfo, text: String, sel: Int, pkg: String): Boolean {
         val u = lastUndo ?: return false
+        // Actions never undo from a keystroke guess (see UndoState).
+        if (!u.autoUndo) return false
+        // Another app's field is never this expansion's field.
+        if (pkg != u.pkg) { lastUndo = null; return false }
         if (System.currentTimeMillis() - u.at > 10_000) { lastUndo = null; return false }
-        // One backspace right after the expansion: the text lost exactly one char at the end of the phrase.
-        if (text == u.afterText.dropLast(1) || (u.afterText.isNotEmpty() && text == u.afterText.substring(0, u.afterText.length - 1))) {
+        // The one true undo backspace, proven three ways: same field's
+        // text, the cursor exactly one step behind where the expansion
+        // left it, and the text missing exactly the character that stood
+        // there. Until 1.9.1 the test was "the whole field equals the
+        // after-text minus its last character", which any app that trims
+        // or reformats its own field could trip, resurrecting whole
+        // regions of deleted text: the field went crazy, in Oscar's word.
+        val a = u.afterSel
+        if (a in 1..u.afterText.length && sel == a - 1 &&
+            text == u.afterText.removeRange(a - 1, a)
+        ) {
             lastUndo = null
             setText(node, u.beforeText, u.beforeSel)
             return true
@@ -779,6 +807,29 @@ class ExpansionService : AccessibilityService() {
         return lp
     }
 
+    /**
+     * The assistant never covers the field it serves. It takes the far
+     * side of the screen: the top when the field rides low, the bottom
+     * when the field rides high, as in search bars (Oscar's order,
+     * 2026-12-21: the panel opened over his text and hid his writing).
+     */
+    private fun assistantParams(): WindowManager.LayoutParams {
+        val lp = WindowManager.LayoutParams(
+            panelWidth(), WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, 0, PixelFormat.TRANSLUCENT
+        )
+        val b = lastBounds
+        val screenH = resources.displayMetrics.heightPixels
+        if (b != null && b.centerY() < screenH / 2) {
+            lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            lp.y = Ui.dp(this, 88)
+        } else {
+            lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            lp.y = Ui.dp(this, 48)
+        }
+        return lp
+    }
+
     /** A window that could not be shown is a fact Survival must confess. */
     private fun addOverlay(view: View, lp: WindowManager.LayoutParams): Boolean {
         return try {
@@ -859,8 +910,17 @@ class ExpansionService : AccessibilityService() {
         if (setText(node, u.beforeText, u.beforeSel)) lastUndo = null
     }
 
+    // The stem the standing suggestion chip describes. While the word
+    // being typed still grows from that stem, the chip is already true
+    // and already up: rebuilding it on every keystroke made it flicker
+    // and restart its own countdown, so it seemed to vanish at once.
+    private var chipWord: String? = null
+
     private fun showSuggestionChip(matches: List<Phrase>, word: String) {
+        val standing = chipWord
+        if (previewView != null && standing != null && word.startsWith(standing)) return
         hidePreview()
+        chipWord = word
         val lay = card()
         val noun = if (matches.size == 1) "shortcut" else "shortcuts"
         val tv = row("${matches.size} $noun for “$word”", 15f, bold = true)
@@ -1008,7 +1068,7 @@ class ExpansionService : AccessibilityService() {
             val newText = before.substring(0, s) + insertion + before.substring(e)
             val newSel = s + cursorOffset
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
-                UndoState(pkg, before, newText, s + p.shortcut.length + if (trigger != null) 1 else 0, System.currentTimeMillis())
+                UndoState(pkg, before, newText, s + p.shortcut.length + if (trigger != null) 1 else 0, System.currentTimeMillis(), afterSel = newSel)
             else null
             val ok = tryReplace(n, pkg, newText, newSel, s, e, insertion)
             if (ok) { noteSuccess(pkg, p.id); showUndoChip() } else prefs.noteFailure(pkg)
@@ -1207,13 +1267,14 @@ class ExpansionService : AccessibilityService() {
         close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
-        if (!addOverlay(lay, overlayParams(panelWidth(), true, anchorToField = true))) return
+        if (!addOverlay(lay, assistantParams())) return
         panelView = lay
     }
 
     private fun hidePreview() {
         previewView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
         previewView = null
+        chipWord = null
     }
 
     private fun hidePanel() {

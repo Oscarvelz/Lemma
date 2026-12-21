@@ -20,6 +20,23 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.1: four cures from Oscar's phone. (1) The crazy field after
+  actions: the automatic backspace-undo guessed from the whole
+  field's text ("after-text minus its last character"), so any app
+  that trimmed or reformatted its field resurrected whole deleted
+  regions; the undo is now proven three ways (same app, cursor one
+  step behind the expansion's end, exactly that character missing),
+  and actions never undo from a keystroke guess at all, only from
+  the undo chip's tap. (2) The assistant takes the far side of the
+  screen, top when the field is low, bottom when it rides high, and
+  never covers the writing again. (3) The suggestion chip needs two
+  or more near shortcuts and, once up for a stem, is not rebuilt on
+  every keystroke, so it stops flickering away. (4) The doors menu
+  gains Turn Lemma off / on: a real pause the engine obeys, with the
+  header, tile and notification all telling the same state. The
+  category filter becomes one selector row that breathes, and the
+  row tags lose their pills: kind and category are small print, and
+  the category is not printed under its own filter.
 - 1.9.0: the automatic sorter. Oscar had his whole Texpand book
   categorized from the house (555 elements, fifteen categories drawn
   from the book itself: the prompt families, Anki & HTML, symbols,
