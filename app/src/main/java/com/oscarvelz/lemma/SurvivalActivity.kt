@@ -168,10 +168,27 @@ class SurvivalActivity : Activity() {
         }
     }
 
-    /** One figure per row-card: label left, the number right. */
+    /**
+     * One figure per row-card: label left, the number right. A long
+     * value stacks instead: label on its own line, the value under it
+     * at full width. Until 1.9.3 a long unbreakable value (a package
+     * name) took its whole measured width and crushed the label into
+     * a column a word wide, which wrapped word by word down the card
+     * (Oscar's screenshot of the Signs of life card, 2026-12-21).
+     */
     private fun figure(parent: LinearLayout, label: String, value: String) {
         val rowLay = Ui.rowCard(parent)
-        Ui.valueRow(rowLay, label, value)
+        if (value.length > 26) {
+            Ui.text(rowLay, label, 14f, Ui.MUTED)
+            val v = Ui.text(rowLay, value, 14f, Ui.TEXT)
+            val lp = v.layoutParams as? LinearLayout.LayoutParams
+            if (lp != null) {
+                lp.topMargin = Ui.dp(this, 2)
+                v.layoutParams = lp
+            }
+        } else {
+            Ui.valueRow(rowLay, label, value)
+        }
     }
 
     /** One limit per row: a short name, one short line. Saying much with little. */

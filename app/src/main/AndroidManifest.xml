@@ -12,6 +12,20 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+    <!-- Package visibility, declared narrowly: Lemma may see the apps
+         that have a launcher door, and nothing else. Without this,
+         Android 11 and later hide every other app from Lemma, and
+         Survival cannot turn a package name into the app's own name
+         (it fell back to the raw package, Oscar's screenshot of
+         2026-12-21). This is not QUERY_ALL_PACKAGES: no other app
+         becomes visible. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

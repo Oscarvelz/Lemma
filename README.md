@@ -20,6 +20,19 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.3: the bubble, second layer, and the Signs of life card.
+  1.9.2's event-source trust was not enough on Oscar's phone: the
+  service never asked Android for the interactive windows, so a
+  floating bubble's window was not even in the service's world.
+  The config now carries flagRetrieveInteractiveWindows; the field
+  search, after the event's own node (now walked up to its editable
+  ancestor, or searched down), walks every window the service can
+  see, the event's app first. Survival's Signs of life card is
+  fixed twice over: the manifest declares a narrow <queries> (apps
+  with a launcher door, nothing else), so an app's own name can be
+  shown instead of its raw package; and a figure whose value is
+  long stacks, label over value at full width, instead of crushing
+  the label into a column a word wide.
 - 1.9.2: the Beeper wave and two finishes. Oscar tried to answer a
   message inside a Beeper chat bubble and Lemma stayed silent, as if
   off, while working everywhere else; and where expansions did land

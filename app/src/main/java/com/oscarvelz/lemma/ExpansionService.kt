@@ -20,6 +20,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -221,7 +222,7 @@ class ExpansionService : AccessibilityService() {
         // off, the engine sees nothing and draws nothing.
         if (prefs.enginePaused) { hidePreview(); hidePanel(); pending = null; return }
         if (!prefs.appAllowed(pkg)) { hidePreview(); return }
-        val node = eventEditNode(event) ?: focusedEditNode() ?: run { hidePreview(); return }
+        val node = eventEditNode(event) ?: focusedEditNode(pkg) ?: run { hidePreview(); return }
         // Password fields are out of bounds unless the user opts in: there
         // is nothing to gain by expanding text where a password is typed.
         if (node.isPassword && !prefs.workInPasswords) { hidePreview(); pending = null; return }
@@ -253,16 +254,54 @@ class ExpansionService : AccessibilityService() {
      */
     private fun eventEditNode(event: AccessibilityEvent): AccessibilityNodeInfo? {
         val src = try { event.source } catch (_: Exception) { null } ?: return null
-        if (!src.isEditable) return null
-        try { src.refresh() } catch (_: Exception) {}
-        return src
+        if (src.isEditable) {
+            try { src.refresh() } catch (_: Exception) {}
+            return src
+        }
+        // The named node is not always the field itself: inside a
+        // bubble the event can name a node inside the field, or the
+        // container around it. Walk up first, then search down.
+        var up: AccessibilityNodeInfo? = try { src.parent } catch (_: Exception) { null }
+        var hops = 0
+        while (up != null && hops < 6) {
+            if (up.isEditable) {
+                try { up.refresh() } catch (_: Exception) {}
+                return up
+            }
+            up = try { up.parent } catch (_: Exception) { null }
+            hops++
+        }
+        return findEditable(src)
     }
 
-    private fun focusedEditNode(): AccessibilityNodeInfo? {
-        val root = rootInActiveWindow ?: return null
-        val focused = try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (_: Exception) { null }
-        if (focused != null && focused.isEditable) return focused
-        return findEditable(root)
+    private fun focusedEditNode(pkg: String): AccessibilityNodeInfo? {
+        val root = rootInActiveWindow
+        if (root != null) {
+            val focused = try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (_: Exception) { null }
+            if (focused != null && focused.isEditable) return focused
+            findEditable(root)?.let { return it }
+        }
+        // Every window the service can see, the event's own app first.
+        // A floating bubble lives in a window of its own, and until
+        // 1.9.3 only the active window was ever searched, so a field
+        // inside a bubble stayed invisible even with its event in
+        // hand. The service config now asks for the interactive
+        // windows (flagRetrieveInteractiveWindows) so this list is
+        // real; without the flag it comes back empty and the search
+        // simply ends, as it did before.
+        val wins = try { windows } catch (_: Exception) { null } ?: return null
+        val ordered = wins.sortedWith(
+            compareByDescending<AccessibilityWindowInfo> {
+                try { it.root?.packageName?.toString() == pkg } catch (_: Exception) { false }
+            }.thenByDescending { it.isActive }.thenByDescending { it.layer }
+        )
+        for (w in ordered) {
+            val r = try { w.root } catch (_: Exception) { null } ?: continue
+            val focused = try { r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (_: Exception) { null }
+            if (focused != null && focused.isEditable) return focused
+            findEditable(r)?.let { return it }
+        }
+        return null
     }
 
     private fun findEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
