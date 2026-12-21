@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.text.Editable
 import android.text.TextWatcher
 import android.widget.EditText
@@ -20,10 +21,12 @@ class MainActivity : Activity() {
     private lateinit var db: LemmaDb
     private lateinit var prefs: Prefs
     private lateinit var listBox: LinearLayout
+    private var phrasesLabel: android.widget.TextView? = null
     private var query: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.boot(this)
         db = LemmaDb(this)
         prefs = Prefs(this)
         CompanionService.start(this)
@@ -33,20 +36,24 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Ui.ensureTheme(this)
         refreshList()
     }
 
     private fun buildUi() {
         val root = Ui.root(this)
 
-        // Header: the icon, the name and the promise, composed as one piece.
+        // Header: the medallion, the name, and one status line. When the
+        // engine is off the whole card is the door to Survival, and its
+        // border says so; when it is on, the card is not a dead button.
         val header = Ui.card(root)
+        val alive = prefs.serviceAlive && Persistence.accessibilityEnabled(this)
         val headRow = LinearLayout(this)
         headRow.orientation = LinearLayout.HORIZONTAL
         headRow.gravity = android.view.Gravity.CENTER_VERTICAL
         val icon = android.widget.ImageView(this)
         try { icon.setImageResource(R.mipmap.ic_launcher_foreground) } catch (_: Exception) {}
-        val ilp = LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54))
+        val ilp = LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48))
         ilp.rightMargin = Ui.dp(this, 14)
         headRow.addView(icon, ilp)
         val headText = LinearLayout(this)
@@ -57,34 +64,50 @@ class MainActivity : Activity() {
         name.setTextColor(Ui.GOLD)
         name.setTypeface(name.typeface, android.graphics.Typeface.BOLD)
         headText.addView(name)
-        val tag = android.widget.TextView(this)
-        tag.text = "Type a shortcut anywhere. Lemma writes the whole phrase."
-        tag.textSize = 13f
-        tag.setTextColor(Ui.MUTED)
-        headText.addView(tag)
+        val statusLine = LinearLayout(this)
+        statusLine.orientation = LinearLayout.HORIZONTAL
+        statusLine.gravity = android.view.Gravity.CENTER_VERTICAL
+        val dot = View(this)
+        val dd = android.graphics.drawable.GradientDrawable()
+        dd.shape = android.graphics.drawable.GradientDrawable.OVAL
+        dd.setColor(if (alive) Ui.GREEN else Ui.RED)
+        dot.background = dd
+        val dlp = LinearLayout.LayoutParams(Ui.dp(this, 9), Ui.dp(this, 9))
+        dlp.rightMargin = Ui.dp(this, 8)
+        statusLine.addView(dot, dlp)
+        val st = android.widget.TextView(this)
+        st.text = if (alive) "Engine on" else "Engine off — tap to repair"
+        st.textSize = 13f
+        st.setTextColor(Ui.MUTED)
+        statusLine.addView(st)
+        headText.addView(statusLine)
         headRow.addView(headText)
         header.addView(headRow)
+        if (!alive) {
+            val hb = android.graphics.drawable.GradientDrawable()
+            hb.setColor(Ui.CARD)
+            hb.cornerRadius = Ui.dp(this, 16).toFloat()
+            hb.setStroke(1, android.graphics.Color.argb(115, android.graphics.Color.red(Ui.RED), android.graphics.Color.green(Ui.RED), android.graphics.Color.blue(Ui.RED)))
+            header.background = hb
+            header.setOnClickListener { startActivity(Intent(this, SurvivalActivity::class.java)) }
+        }
 
-        val status = Ui.card(root)
-        val alive = prefs.serviceAlive && Persistence.accessibilityEnabled(this)
-        Ui.statusTitle(status, if (alive) "The engine is on" else "The engine is off", alive)
-        Ui.text(
-            status,
-            if (alive) "Your shortcuts are being watched for." else "Open Survival and repair what is broken.",
-            14f, Ui.MUTED
-        )
-        val pinnedCount = db.allPhrases().count { it.pinned == 1 }
-        Ui.valueRow(status, "Phrases saved", db.count().toString())
-        Ui.valueRow(status, "Pinned", pinnedCount.toString())
-        Ui.valueRow(status, "Expansions so far", prefs.expansionsTotal.toString())
-        Ui.button(status, "Survival") { startActivity(Intent(this, SurvivalActivity::class.java)) }
-        Ui.ghostButton(status, "Open the assistant (needs the engine on)") { CompanionService.showAssistant(this) }
-
+        // Library: one filled action, two creation paths, then quiet rows.
         val actions = Ui.card(root)
         Ui.sectionLabel(actions, "Library")
         Ui.button(actions, "New phrase") { startActivity(Intent(this, PhraseEditActivity::class.java)) }
-        Ui.ghostButton(actions, "New action") { startActivity(Intent(this, ActionEditActivity::class.java)) }
-        Ui.ghostButton(actions, "New phrase from the clipboard") {
+        val tier2 = Ui.rowOfTwo(actions)
+        val leftCell = LinearLayout(this)
+        leftCell.orientation = LinearLayout.VERTICAL
+        leftCell.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        (leftCell.layoutParams as LinearLayout.LayoutParams).rightMargin = Ui.dp(this, 8)
+        tier2.addView(leftCell)
+        val rightCell = LinearLayout(this)
+        rightCell.orientation = LinearLayout.VERTICAL
+        rightCell.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        tier2.addView(rightCell)
+        Ui.ghostButton(leftCell, "New action") { startActivity(Intent(this, ActionEditActivity::class.java)) }
+        Ui.ghostButton(rightCell, "From clipboard") {
             val clip = Variables.clipboardText(this)
             if (clip.isBlank()) {
                 Toast.makeText(this, "The clipboard is empty. Copy some text first.", Toast.LENGTH_LONG).show()
@@ -94,22 +117,24 @@ class MainActivity : Activity() {
                 startActivity(i)
             }
         }
-        Ui.ghostButton(actions, "Save the current clipboard as a copy") {
-            val clip = Variables.clipboardText(this)
-            if (clip.isBlank()) {
-                Toast.makeText(this, "The clipboard is empty. Copy some text first.", Toast.LENGTH_LONG).show()
-            } else {
-                prefs.addClip(clip)
-                Toast.makeText(this, "Copy saved. It will be in the assistant.", Toast.LENGTH_SHORT).show()
-            }
+        Ui.spacer(actions, 6)
+        Ui.navRow(actions, "Open the assistant") { CompanionService.showAssistant(this) }
+        Ui.navRow(actions, "Survival — keep the engine alive") { startActivity(Intent(this, SurvivalActivity::class.java)) }
+        Ui.navRow(actions, "Import or restore") { pickImport() }
+        Ui.navRow(actions, "Export") {
+            AlertDialog.Builder(this)
+                .setTitle("Export")
+                .setItems(arrayOf("CSV (shortcuts and phrases)", "Full backup (everything)")) { _, which ->
+                    pickExport(csv = which == 0)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
-        Ui.ghostButton(actions, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
-        Ui.ghostButton(actions, "Import CSV or backup") { pickImport() }
-        Ui.ghostButton(actions, "Export CSV") { pickExport(csv = true) }
-        Ui.ghostButton(actions, "Export full backup") { pickExport(csv = false) }
+        Ui.navRow(actions, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
 
+        // Your phrases: the search lives inside the card, and so do the rows.
         val searchCard = Ui.card(root)
-        Ui.sectionLabel(searchCard, "Your phrases")
+        phrasesLabel = Ui.sectionLabel(searchCard, "Your phrases")
         val search = Ui.field(searchCard, "Search shortcuts, phrases, notes…")
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) { query = s?.toString()?.trim() ?: ""; refreshList() }
@@ -119,7 +144,7 @@ class MainActivity : Activity() {
 
         listBox = LinearLayout(this)
         listBox.orientation = LinearLayout.VERTICAL
-        root.addView(listBox)
+        searchCard.addView(listBox)
 
         // First run of 1.4: two example actions so the new kind can be tried
         // the minute it lands. sel3 selects the last three words; cp3 selects
@@ -146,28 +171,55 @@ class MainActivity : Activity() {
     private fun refreshList() {
         if (!::listBox.isInitialized) return
         listBox.removeAllViews()
+        phrasesLabel?.text = "YOUR PHRASES · ${db.count()}"
         val items = if (query.isEmpty()) db.allPhrases() else db.search(query)
         if (items.isEmpty()) {
-            val c = Ui.card(listBox)
-            Ui.text(c, "No phrases found.", 14f, Ui.MUTED)
+            Ui.text(listBox, "No phrases found.", 14f, Ui.MUTED)
             return
         }
         for (p in items) {
-            val c = Ui.card(listBox)
-            val pin = if (p.pinned == 1) "★  " else ""
-            val head = when (p.kind) {
-                1 -> "$pin${p.shortcut}  ·  list of ${db.listItems(p.id).size}"
-                2 -> "$pin${p.shortcut}  ·  action of ${Actions.decode(p.phrase).size} steps"
-                else -> pin + p.shortcut
+            val c = Ui.rowCard(listBox)
+            val headRow = LinearLayout(this)
+            headRow.orientation = LinearLayout.HORIZONTAL
+            headRow.gravity = android.view.Gravity.CENTER_VERTICAL
+            val sc = android.widget.TextView(this)
+            sc.text = p.shortcut
+            sc.textSize = 16f
+            sc.setTextColor(Ui.GOLD)
+            sc.setTypeface(sc.typeface, android.graphics.Typeface.BOLD)
+            sc.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            headRow.addView(sc)
+            val tagText = when (p.kind) {
+                1 -> "list · ${db.listItems(p.id).size}"
+                2 -> "action · ${Actions.decode(p.phrase).size} steps"
+                else -> ""
             }
-            Ui.text(c, head, 16f, Ui.GOLD, bold = true)
-            if (p.kind == 0) Ui.text(c, p.phrase, 14f, Ui.TEXT)
+            if (tagText.isNotEmpty()) {
+                val tagTv = android.widget.TextView(this)
+                tagTv.text = tagText
+                tagTv.textSize = 12f
+                tagTv.setTextColor(Ui.MUTED)
+                headRow.addView(tagTv)
+            }
+            if (p.pinned == 1) {
+                val star = android.widget.TextView(this)
+                star.text = "  ★"
+                star.textSize = 14f
+                star.setTextColor(Ui.GOLD)
+                headRow.addView(star)
+            }
+            c.addView(headRow)
+            if (p.kind == 0) {
+                val body = Ui.text(c, p.phrase, 14f, Ui.TEXT)
+                body.maxLines = 3
+                body.ellipsize = android.text.TextUtils.TruncateAt.END
+            }
             if (p.kind == 2) {
                 val summary = Actions.decode(p.phrase).take(3).joinToString("  ·  ") { Actions.describe(it) }
                 if (summary.isNotEmpty()) Ui.text(c, summary, 13f, Ui.MUTED)
             }
-            if (p.useCount > 0) Ui.valueRow(c, "Used", "${p.useCount} times")
-            if (p.note.isNotEmpty()) Ui.text(c, p.note, 13f, Ui.MUTED)
+            if (p.note.isNotEmpty()) Ui.text(c, p.note, 12f, Ui.MUTED)
+            if (p.useCount > 0) Ui.text(c, "Used ${p.useCount} times", 12f, Ui.MUTED)
             c.setOnClickListener {
                 val i = Intent(this, if (p.kind == 2) ActionEditActivity::class.java else PhraseEditActivity::class.java)
                 i.putExtra("id", p.id)

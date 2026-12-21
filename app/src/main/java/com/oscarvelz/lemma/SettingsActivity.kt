@@ -2,6 +2,7 @@ package com.oscarvelz.lemma
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
 import android.widget.AdapterView
@@ -16,10 +17,48 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.boot(this)
         prefs = Prefs(this)
         val root = Ui.root(this)
         Ui.title(root, "Settings")
         Ui.subtitle(root, "How expansion behaves everywhere. Each phrase can override these for itself.")
+
+        val app = Ui.card(root)
+        Ui.sectionLabel(app, "Appearance")
+        Ui.text(app, "One geometry, three dresses. The theme reaches every surface, the floating panels included.", 13f, Ui.MUTED)
+        for (t in Themes.ALL) {
+            val host = Ui.rowCard(app)
+            host.orientation = LinearLayout.HORIZONTAL
+            host.gravity = android.view.Gravity.CENTER_VERTICAL
+            host.minimumHeight = Ui.dp(this, 52)
+            for (c in listOf(t.bg, t.accent, t.text)) {
+                val dot = View(this)
+                val d = android.graphics.drawable.GradientDrawable()
+                d.shape = android.graphics.drawable.GradientDrawable.OVAL
+                d.setColor(c)
+                d.setStroke(1, t.stroke)
+                dot.background = d
+                val dlp = LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18))
+                dlp.rightMargin = Ui.dp(this, 6)
+                host.addView(dot, dlp)
+            }
+            val name = android.widget.TextView(this)
+            name.text = t.name
+            name.textSize = 15f
+            name.setTextColor(Ui.TEXT)
+            name.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            host.addView(name)
+            if (t.id == prefs.themeId) {
+                val sel = android.widget.TextView(this)
+                sel.text = "In use"
+                sel.textSize = 13f
+                sel.setTextColor(Ui.GOLD)
+                host.addView(sel)
+            }
+            host.setOnClickListener {
+                if (prefs.themeId != t.id) { prefs.themeId = t.id; recreate() }
+            }
+        }
 
         val beh = Ui.card(root)
         Ui.sectionLabel(beh, "Expansion")
@@ -47,6 +86,8 @@ class SettingsActivity : Activity() {
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
+        seek.progressTintList = ColorStateList.valueOf(Ui.GOLD)
+        seek.thumbTintList = ColorStateList.valueOf(Ui.GOLD)
         Ui.rowCard(prev).addView(seek)
         seek.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         Ui.switchRow(prev, "Suggest near shortcuts", prefs.suggestionsEnabled) { prefs.suggestionsEnabled = it }
@@ -66,6 +107,8 @@ class SettingsActivity : Activity() {
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
+        opacity.progressTintList = ColorStateList.valueOf(Ui.GOLD)
+        opacity.thumbTintList = ColorStateList.valueOf(Ui.GOLD)
         Ui.rowCard(overlay).addView(opacity)
         opacity.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         Ui.text(overlay, "Position", 13f, Ui.MUTED)

@@ -20,6 +20,7 @@ class SurvivalActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.boot(this)
         prefs = Prefs(this)
         box = Ui.root(this)
         Ui.title(box, "Survival")
@@ -30,6 +31,7 @@ class SurvivalActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Ui.ensureTheme(this)
         render()
     }
 

@@ -237,7 +237,7 @@ class ExpansionService : AccessibilityService() {
         else null
 
         if (tryReplace(node, pkg, newText, newSel, start, end, insertion)) {
-            noteSuccess(pkg, p.id); return
+            noteSuccess(pkg, p.id); showUndoChip(); return
         }
         prefs.noteFailure(pkg)
     }
@@ -320,6 +320,7 @@ class ExpansionService : AccessibilityService() {
                 UndoState(pkg, fieldText, after, undoBeforeSel, System.currentTimeMillis())
             else null
             noteSuccess(pkg, p.id)
+            showUndoChip()
         } else prefs.noteFailure(pkg)
     }
 
@@ -352,6 +353,7 @@ class ExpansionService : AccessibilityService() {
                 UndoState(curPkg, cur, after, sel, System.currentTimeMillis())
             else null
             noteSuccess(curPkg, p.id)
+            showUndoChip()
         } else if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg)
     }
 
@@ -480,13 +482,16 @@ class ExpansionService : AccessibilityService() {
     // ---------------------------------------------------------------- overlays
 
     private fun card(): LinearLayout {
+        // Every overlay is built here, so every overlay wears the theme the
+        // user chose, read fresh at the moment the surface is born.
+        if (::prefs.isInitialized) Ui.applyTheme(Themes.byId(prefs.themeId))
         val lay = LinearLayout(this)
         lay.orientation = LinearLayout.VERTICAL
         val bg = GradientDrawable()
-        bg.setColor(Color.rgb(24, 23, 29))
+        bg.setColor(Ui.CARD)
         if (::prefs.isInitialized) bg.alpha = (prefs.overlayOpacity.coerceIn(50, 100) * 255) / 100
         bg.cornerRadius = 36f
-        bg.setStroke(2, Color.rgb(216, 164, 65))
+        bg.setStroke(2, Ui.STROKE)
         lay.background = bg
         lay.setPadding(28, 20, 28, 20)
         return lay
@@ -495,7 +500,7 @@ class ExpansionService : AccessibilityService() {
     /** A hairline between panel rows: order, nothing floating loose. */
     private fun sep(parent: LinearLayout) {
         val v = View(this)
-        v.setBackgroundColor(Color.argb(38, 242, 237, 228))
+        v.setBackgroundColor(Ui.STROKE)
         v.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2)
         parent.addView(v)
     }
@@ -504,7 +509,7 @@ class ExpansionService : AccessibilityService() {
         val tv = TextView(this)
         tv.text = text
         tv.textSize = size
-        tv.setTextColor(Color.rgb(242, 237, 228))
+        tv.setTextColor(Ui.TEXT)
         if (bold) tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
         tv.setPadding(10, 14, 10, 14)
         return tv
@@ -545,7 +550,7 @@ class ExpansionService : AccessibilityService() {
             else -> "${p.shortcut}  →  $shown"
         }
         val tv = row(label, 15f, bold = true)
-        tv.setTextColor(Color.rgb(216, 164, 65))
+        tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener {
             val node = focusedEditNode() ?: return@setOnClickListener
             val (word, start) = wordBefore(curText, curSel)
@@ -561,11 +566,36 @@ class ExpansionService : AccessibilityService() {
         schedulePreviewHide()
     }
 
+    /**
+     * After a successful insertion, the preview slot does not vanish: for
+     * the preview window it offers the undo where the eye already is.
+     */
+    private fun showUndoChip() {
+        if (lastUndo == null) return
+        hidePreview()
+        val lay = card()
+        val tv = row("Inserted  ·  tap to undo", 15f, bold = true)
+        tv.setTextColor(Ui.GOLD)
+        tv.setOnClickListener { undoNow() }
+        lay.addView(tv)
+        try { wm?.addView(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true)) } catch (_: Exception) { return }
+        previewView = lay
+        schedulePreviewHide()
+    }
+
+    private fun undoNow() {
+        val u = lastUndo ?: return
+        if (System.currentTimeMillis() - u.at > 30_000) return
+        val node = focusedEditNode() ?: return
+        hidePreview()
+        if (setText(node, u.beforeText, u.beforeSel)) lastUndo = null
+    }
+
     private fun showSuggestionChip(matches: List<Phrase>, word: String) {
         hidePreview()
         val lay = card()
         val tv = row("⌕  ${matches.size} shortcuts for “$word”", 15f, bold = true)
-        tv.setTextColor(Color.rgb(216, 164, 65))
+        tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener { showSuggestionList(matches) }
         lay.addView(tv)
         try { wm?.addView(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true)) } catch (_: Exception) { return }
@@ -583,7 +613,7 @@ class ExpansionService : AccessibilityService() {
     private fun showPanel(title: String, items: List<String>, onPick: (Int) -> Unit) {
         hidePanel(); hidePreview()
         val lay = card()
-        lay.addView(row(title, 15f, bold = true).apply { setTextColor(Color.rgb(216, 164, 65)) })
+        lay.addView(row(title, 15f, bold = true).apply { setTextColor(Ui.GOLD) })
         val scroll = ScrollView(this)
         val inner = LinearLayout(this); inner.orientation = LinearLayout.VERTICAL
         items.forEachIndexed { i, item ->
@@ -664,7 +694,7 @@ class ExpansionService : AccessibilityService() {
                 UndoState(pkg, before, newText, s + p.shortcut.length + if (trigger != null) 1 else 0, System.currentTimeMillis())
             else null
             val ok = tryReplace(n, pkg, newText, newSel, s, e, insertion)
-            if (ok) noteSuccess(pkg, p.id) else prefs.noteFailure(pkg)
+            if (ok) { noteSuccess(pkg, p.id); showUndoChip() } else prefs.noteFailure(pkg)
         }
     }
 
@@ -686,16 +716,16 @@ class ExpansionService : AccessibilityService() {
         val clipNow = Variables.clipboardText(this)
         if (clipNow.isNotBlank()) prefs.addClip(clipNow)
         val lay = card()
-        lay.addView(row("Lemma assistant", 16f, bold = true).apply { setTextColor(Color.rgb(216, 164, 65)) })
+        lay.addView(row("Lemma assistant", 16f, bold = true).apply { setTextColor(Ui.GOLD) })
         val search = EditText(this)
         search.hint = "Search phrases…"
-        search.setTextColor(Color.rgb(242, 237, 228))
-        search.setHintTextColor(Color.rgb(150, 143, 130))
+        search.setTextColor(Ui.TEXT)
+        search.setHintTextColor(Ui.MUTED)
         search.textSize = 15f
         val searchBg = GradientDrawable()
-        searchBg.setColor(Color.rgb(19, 18, 24))
+        searchBg.setColor(Ui.SUNKEN)
         searchBg.cornerRadius = 24f
-        searchBg.setStroke(2, Color.rgb(54, 51, 62))
+        searchBg.setStroke(2, Ui.STROKE)
         search.background = searchBg
         search.setPadding(24, 16, 24, 16)
         lay.addView(search)
@@ -716,12 +746,18 @@ class ExpansionService : AccessibilityService() {
                 val clip = Variables.clipboardText(this)
                 if (clip.isNotBlank()) {
                     val tv = row("Clipboard  →  ${clip.replace('\n', ' ').take(50)}", 16f)
-                    tv.setTextColor(Color.rgb(216, 164, 65))
+                    tv.setTextColor(Ui.GOLD)
                     tv.setOnClickListener {
                         hidePanel()
                         handler.postDelayed({ insertIntoField(clip) }, 40)
                     }
                     addRow(tv)
+                    val saveTv = row("Save the current clipboard as a copy", 14f)
+                    saveTv.setOnClickListener {
+                        val now = Variables.clipboardText(this)
+                        if (now.isNotBlank()) { prefs.addClip(now); fill(db.allPhrases()) }
+                    }
+                    addRow(saveTv)
                 }
                 for (saved in prefs.clipHistory()) {
                     if (saved == clip) continue
@@ -768,10 +804,20 @@ class ExpansionService : AccessibilityService() {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
+        // Open already filtered when the field holds a half-typed shortcut:
+        // one tap from summon to inserted phrase is the target.
+        val target = assistantTarget
+        if (target != null) {
+            val (partial, _) = wordBefore(target.text, target.sel)
+            if (partial.isNotEmpty() && db.findByShortcut(partial) == null) {
+                search.setText(partial)
+                search.setSelection(partial.length)
+            }
+        }
         val close = row("Close", 14f)
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
-        try { wm?.addView(lay, overlayParams(820, true)) } catch (_: Exception) { return }
+        try { wm?.addView(lay, overlayParams(820, true, anchorToField = true)) } catch (_: Exception) { return }
         panelView = lay
     }
 

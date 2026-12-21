@@ -20,6 +20,24 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.5: the voltage raise. A theme engine with three complete themes
+  sharing one geometry (Obsidian Gold, Midnight Navy, Ivory Bronze),
+  chosen in Settings under Appearance and applied to every surface,
+  floating panels included; every surface rebuilds when the theme
+  changes, so the app is never caught wearing two themes. Home is three
+  cards: a header whose only line is the engine's state (tappable to
+  Survival when off), a library with one filled action, two creation
+  paths and quiet rows for the rest, and the phrase list with its search
+  inside the card. Both editors keep Save pinned at the bottom; the
+  phrase editor shows only the field its kind uses, its variables are a
+  two-line chip grid, and its per-phrase overrides collapse to one
+  summary row while they all follow the global settings. The action
+  editor numbers its steps, groups its catalogue by collapsible family,
+  and summarises the action above the save bar. The assistant opens
+  anchored to the field, already filtered when a shortcut is half-typed,
+  and can save the current clipboard as a copy; after any expansion or
+  action, the preview slot offers "Inserted · tap to undo" instead of
+  vanishing.
 - 1.4: Actions, the third kind of shortcut (the one the original sold as
   Premium and then took away when it stopped recognising a paid licence).
   An action runs a sequence of steps over the field being typed in:

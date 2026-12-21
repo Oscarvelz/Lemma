@@ -31,6 +31,9 @@ class Prefs(ctx: Context) {
     // One-time seed of the two example actions (1.4).
     var seededActions: Boolean get() = sp.getBoolean("seeded_actions", false); set(v) = put("seeded_actions", v)
 
+    // Appearance: the chosen theme (see Themes). 0 = Obsidian Gold.
+    var themeId: Int get() = sp.getInt("theme_id", 0); set(v) = put("theme_id", v)
+
     // Per-app replacement road, learned from real attempts:
     // 0 = unknown, 1 = set-text works, 2 = paste works better here.
     fun road(pkg: String): Int = sp.getInt("road_$pkg", 0)

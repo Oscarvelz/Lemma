@@ -12,6 +12,7 @@ class AppFilterActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.boot(this)
         prefs = Prefs(this)
         val root = Ui.root(this)
         Ui.title(root, "Where Lemma works")
