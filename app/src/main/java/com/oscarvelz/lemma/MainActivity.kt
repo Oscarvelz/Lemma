@@ -129,7 +129,7 @@ class MainActivity : Activity() {
         chipsBox = LinearLayout(this)
         chipsBox?.orientation = LinearLayout.VERTICAL
         searchCard.addView(chipsBox)
-        val search = Ui.field(searchCard, "Search shortcuts, phrases, notes")
+        val search = Ui.searchField(searchCard, "Search shortcuts, phrases, notes")
         searchField = search
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {

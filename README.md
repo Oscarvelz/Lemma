@@ -26,7 +26,10 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   centered group, the plus and the label together in the middle. And
   Doors and data leaves the Home flow: it lives behind one icon in
   the header's top right corner (a framed card holding four dots),
-  which opens the five doors as a house list.
+  which opens the five doors as a house list; the icon is always
+  there, in both engine states. The search fields get their better
+  look in the same wave: a magnifier in the engraved line register
+  at the left of the box, in Home, the app filter and the assistant.
 - 1.8.0: the tab bar, designed. Oscar's verdict on 1.7.0 was that the
   bar was function without form, and that creation did not belong to
   the shelves. Two specialist briefs (composition, icon family) later:

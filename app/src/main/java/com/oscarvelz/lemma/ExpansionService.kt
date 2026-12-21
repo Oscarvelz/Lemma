@@ -1035,7 +1035,7 @@ class ExpansionService : AccessibilityService() {
         val lay = card()
         lay.addView(row("Lemma assistant", 16f, bold = true).apply { setTextColor(Ui.GOLD) })
         val search = EditText(this)
-        search.hint = "Search phrases…"
+        search.hint = "Search phrases"
         search.setTextColor(Ui.TEXT)
         search.setHintTextColor(Ui.MUTED)
         search.textSize = 15f
@@ -1045,6 +1045,15 @@ class ExpansionService : AccessibilityService() {
         searchBg.setStroke(Ui.dp(this, 1), Ui.STROKE)
         search.background = searchBg
         search.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10))
+        // The same magnifier the app's search fields wear.
+        val mag = getDrawable(R.drawable.ic_search)
+        if (mag != null) {
+            mag.setTint(Ui.MUTED)
+            val ms = Ui.dp(this, 20)
+            mag.setBounds(0, 0, ms, ms)
+            search.setCompoundDrawables(mag, null, null, null)
+            search.compoundDrawablePadding = Ui.dp(this, 10)
+        }
         lay.addView(search)
         val scroll = ScrollView(this)
         val inner = LinearLayout(this); inner.orientation = LinearLayout.VERTICAL

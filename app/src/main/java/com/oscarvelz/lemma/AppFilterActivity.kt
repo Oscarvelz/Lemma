@@ -44,7 +44,7 @@ class AppFilterActivity : Activity() {
         renderModeLine()
 
         val listCard = Ui.card(root)
-        val search = Ui.field(listCard, "Search apps…")
+        val search = Ui.searchField(listCard, "Search apps")
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) { query = s?.toString()?.trim()?.lowercase() ?: ""; renderList() }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}

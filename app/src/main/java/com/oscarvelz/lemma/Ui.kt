@@ -495,6 +495,21 @@ object Ui {
         return e
     }
 
+    /** A search field: the sunken box, wearing its magnifier at the left. */
+    fun searchField(parent: ViewGroup, hint: String): EditText {
+        val e = field(parent, hint)
+        val ctx = parent.context
+        val d = ctx.getDrawable(R.drawable.ic_search)
+        if (d != null) {
+            d.setTint(MUTED)
+            val s = dp(ctx, 20)
+            d.setBounds(0, 0, s, s)
+            e.setCompoundDrawables(d, null, null, null)
+            e.compoundDrawablePadding = dp(ctx, 10)
+        }
+        return e
+    }
+
     /** A switch in its own row-card: label left, switch right, one line. */
     fun switchRow(parent: ViewGroup, label: String, checked: Boolean, onChange: (Boolean) -> Unit): Switch {
         val rowLay = LinearLayout(parent.context)
