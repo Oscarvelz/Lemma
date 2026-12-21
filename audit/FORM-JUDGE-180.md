@@ -1,0 +1,27 @@
+# Form Judge — Lemma Home screen, against the wrap law
+
+Scope: MainActivity.kt (Home), Ui.kt (shared components), res/drawable (ic_tab_*.xml, ic_plus.xml, ic_medallion.xml). Findings only; parts that obey the law are not mentioned. Ranked by damage to the screen's form.
+
+1. **The screen's primary action floats loose, outside any territory.** MainActivity.kt, `renderCreate()` / `createBox`: the creation door (the one filled "New phrase / New image / New action" button) is added to a bare LinearLayout hung directly on the root column — no card, no stroke, no frame — and on the Phrases shelf the "New phrase from the clipboard" navRow floats in the same unframed box. Cure: put the creation door inside a bordered card (radius 16) like every other surface, or inside the library card it belongs to.
+
+2. **The setup card can carry two filled gradient buttons at once.** MainActivity.kt, `renderSetup()`: when accessibility and battery both fail, the card gets two `Ui.button()` calls ("Open accessibility settings", "Ask for unrestricted battery"), so the screen shows two filled accent-gradient actions — the law allows exactly one. Cure: one filled button for the first failing step; the second step's door in tint (ghost) until the first is done.
+
+3. **Setup steps are loose text inside the card, not row-cards.** MainActivity.kt, `renderSetup()`: each step is a bare `Ui.text()` line followed by a bare button, both direct children of the card; the closing line is loose too. The law: every row inside a territory is its own sunken row-card, nothing loose. Cure: build each step as a `Ui.rowCard()` holding its text and its door.
+
+4. **The bottom tab bar breaks the territory rule, and three of its four cells float unframed.** MainActivity.kt, `buildUi()` tab bar + `renderTabs()`: the bar is a full-bleed SUNKEN slab, radius 0, with only a top hairline — no border of its own — and inactive tab cells have a fully transparent background, so their icon and label sit unframed on the slab; only the active cell gets a framed keycap. Cure: give the plinth a full stroke treatment consistent with a territory, and give every cell a resting frame (sunken fill + stroke), with the tint + 45% border reserved for the active cell.
+
+5. **The header card, in its tappable state, does not answer the finger.** MainActivity.kt, `renderHeader()`: when the engine is off the whole card is a door to Survival, but its background is a plain GradientDrawable — no pressed state — so the one card on the screen that begs a tap gives no feedback under it. Cure: wrap the off-state background in a StateListDrawable with a pressed state (or run it through `Ui.pressable` with radius 16).
+
+6. **Type sizes drift off the ladder all over the screen.** MainActivity.kt: header name 24sp (ladder title is 22, and `Ui.title` uses 22 in TEXT while the header name is 24 in GOLD), shortcut rows 16sp, setup body 14sp, status line 13sp, setup closing line 13sp, tab labels 11sp, kind/category chips 11sp — against a ladder of 22 / 15 / 12. Cure: snap every size to the ladder (title 22, body 15, caption 12) and give the header name the title treatment.
+
+7. **Two truncation rules on one screen.** MainActivity.kt: library rows cut at 1 line (body, note, category chip) while Clipboard-shelf rows cut at 2 lines ("On the clipboard now" body, saved copies). The law sets one truncation rule. Cure: pick one line count for row bodies and apply it on every shelf.
+
+8. **An empty shelf duplicates the creation door.** MainActivity.kt, `refreshList()` empty-shelf branch: the list grows its own ghost "New phrase / New image / New action" button while the shelf's creation door already sits directly above the card — two doors to the same editor, in two voices, on one screen. Cure: the empty state carries text only; the one creation door above is the way in.
+
+9. **The header medallion wears a hard-coded accent from one theme only.** res/drawable/ic_medallion.xml: the keycap's stroke is the literal hex #D8A441 (Obsidian Gold). Under Midnight Navy or Ivory Bronze every other element re-tints from the theme tokens, but the first mark on the screen keeps the default theme's gold. Cure: draw the medallion in code from `Ui.GOLD`, or ship per-theme variants, so the mark wears the active theme.
+
+10. **One tab changes its glyph when active; the other three do not.** MainActivity.kt `renderTabs()` + ic_tab_actions_active.xml: the Actions cell alone swaps to a second drawable with a filled front chevron, while Phrases, Images and Clipboard signal the active state by tint, bold and frame only — two active-state languages inside one bar. Cure: one active-state language for all four cells (tint + bold + frame), same glyph in both states.
+
+11. **In the off state, a permanent fixture is framed in red.** MainActivity.kt, `renderHeader()`: the header card — a standing surface of the screen — gets a 45%-strength red stroke when the engine is off. The law: red is never the voice of a permanent button or surface; the red status dot already carries the alarm. Cure: keep the stroke STROKE (or the accent border treatment used by other tappable cards) and let the dot and the words carry the state.
+
+12. **A decorative ellipsis in the search hint.** MainActivity.kt, `buildUi()`: the search field's hint ends in "…" ("Search shortcuts, phrases, notes…") — an ellipsis that truncates nothing. The law: no unnecessary ellipsis. Cure: end the hint without it.

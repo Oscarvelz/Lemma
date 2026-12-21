@@ -117,13 +117,10 @@ class MainActivity : Activity() {
         renderSetup()
 
         // The open shelf's creation door lives here, between setup and
-        // the library. renderCreate() draws it for the shelf in front:
-        // creation belongs to the shelf, never to a global card.
-        createBox = LinearLayout(this)
-        createBox?.orientation = LinearLayout.VERTICAL
-        val createLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        createLp.bottomMargin = Ui.dp(this, 12)
-        root.addView(createBox, createLp)
+        // the library, inside its own territory. renderCreate() draws
+        // it for the shelf in front: creation belongs to the shelf,
+        // never to a global card.
+        createBox = Ui.card(root)
 
         // Your phrases: the search lives inside the card, and so do the rows.
         val searchCard = Ui.card(root)
@@ -132,7 +129,7 @@ class MainActivity : Activity() {
         chipsBox = LinearLayout(this)
         chipsBox?.orientation = LinearLayout.VERTICAL
         searchCard.addView(chipsBox)
-        val search = Ui.field(searchCard, "Search shortcuts, phrases, notes…")
+        val search = Ui.field(searchCard, "Search shortcuts, phrases, notes")
         searchField = search
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
@@ -354,23 +351,37 @@ class MainActivity : Activity() {
         card.visibility = View.VISIBLE
         Ui.sectionLabel(card, "Set up Lemma")
         var step = 0
+        var filledUsed = false
         if (!a11y) {
             step++
-            Ui.text(card, "Step $step. Turn on accessibility, so Lemma can watch for your shortcuts.", 14f, Ui.TEXT)
-            Ui.button(card, "Open accessibility settings") {
+            val row = Ui.rowCard(card)
+            Ui.text(row, "Step $step. Turn on accessibility, so Lemma can watch for your shortcuts.", 15f, Ui.TEXT)
+            Ui.button(row, "Open accessibility settings") {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
+            filledUsed = true
         }
         if (!batteryOk) {
             step++
-            Ui.text(card, "Step $step. Let Lemma use the battery without restrictions, so the phone does not put it to sleep.", 14f, Ui.TEXT)
-            Ui.button(card, "Ask for unrestricted battery") {
-                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                i.data = Uri.parse("package:$packageName")
-                startActivity(i)
+            val row = Ui.rowCard(card)
+            Ui.text(row, "Step $step. Let Lemma use the battery without restrictions, so the phone does not put it to sleep.", 15f, Ui.TEXT)
+            // One filled action per screen: while the first step waits,
+            // the second step's door wears tint.
+            if (filledUsed) {
+                Ui.ghostButton(row, "Ask for unrestricted battery") {
+                    val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    i.data = Uri.parse("package:$packageName")
+                    startActivity(i)
+                }
+            } else {
+                Ui.button(row, "Ask for unrestricted battery") {
+                    val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    i.data = Uri.parse("package:$packageName")
+                    startActivity(i)
+                }
             }
         }
-        Ui.text(card, "Then type gm in any app: the greeting expands, and you know it works.", 13f, Ui.MUTED)
+        Ui.text(card, "Then type gm in any app: the greeting expands, and you know it works.", 12f, Ui.MUTED)
     }
 
     /**
@@ -395,7 +406,7 @@ class MainActivity : Activity() {
         headText.orientation = LinearLayout.VERTICAL
         val name = android.widget.TextView(this)
         name.text = "Lemma"
-        name.textSize = 24f
+        name.textSize = 22f
         name.setTextColor(Ui.GOLD)
         name.setTypeface(name.typeface, android.graphics.Typeface.BOLD)
         headText.addView(name)
@@ -412,7 +423,7 @@ class MainActivity : Activity() {
         statusLine.addView(dot, dlp)
         val st = android.widget.TextView(this)
         st.text = if (alive) "Engine on" else "Engine off — tap to repair"
-        st.textSize = 13f
+        st.textSize = 12f
         st.setTextColor(Ui.MUTED)
         statusLine.addView(st)
         headText.addView(statusLine)
@@ -427,8 +438,21 @@ class MainActivity : Activity() {
             header.setOnClickListener(null)
             header.isClickable = false
         } else {
-            hb.setStroke(1, android.graphics.Color.argb(115, android.graphics.Color.red(Ui.RED), android.graphics.Color.green(Ui.RED), android.graphics.Color.blue(Ui.RED)))
-            header.background = hb
+            // The off-state card is a door, so it answers the finger: the
+            // same red-tinted border, with a pressed state under it.
+            val stroke = android.graphics.Color.argb(115, android.graphics.Color.red(Ui.RED), android.graphics.Color.green(Ui.RED), android.graphics.Color.blue(Ui.RED))
+            val normal = android.graphics.drawable.GradientDrawable()
+            normal.setColor(Ui.CARD)
+            normal.cornerRadius = Ui.dp(this, 16).toFloat()
+            normal.setStroke(1, stroke)
+            val pressed = android.graphics.drawable.GradientDrawable()
+            pressed.setColor(Ui.RED_TINT)
+            pressed.cornerRadius = Ui.dp(this, 16).toFloat()
+            pressed.setStroke(1, stroke)
+            val states = android.graphics.drawable.StateListDrawable()
+            states.addState(intArrayOf(android.R.attr.state_pressed), pressed)
+            states.addState(intArrayOf(), normal)
+            header.background = states
             header.setOnClickListener { startActivity(Intent(this, SurvivalActivity::class.java)) }
         }
     }
@@ -479,6 +503,8 @@ class MainActivity : Activity() {
                     }
                 }
                 else -> {
+                    // No second creation door in the empty state: the
+                    // shelf's own door above the library is the one door.
                     Ui.text(
                         listBox, when (tab) {
                             1 -> "No images yet."
@@ -486,23 +512,6 @@ class MainActivity : Activity() {
                             else -> "No phrases yet."
                         }, 14f, Ui.MUTED
                     )
-                    Ui.ghostButton(
-                        listBox, when (tab) {
-                            1 -> "New image"
-                            2 -> "New action"
-                            else -> "New phrase"
-                        }
-                    ) {
-                        startActivity(
-                            Intent(
-                                this, when (tab) {
-                                    1 -> ImageEditActivity::class.java
-                                    2 -> ActionEditActivity::class.java
-                                    else -> PhraseEditActivity::class.java
-                                }
-                            )
-                        )
-                    }
                 }
             }
             return
