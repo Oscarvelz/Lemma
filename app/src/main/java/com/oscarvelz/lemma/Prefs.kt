@@ -34,6 +34,11 @@ class Prefs(ctx: Context) {
     // The notification permission is asked once, on Home, not nagged.
     var askedNotifPermission: Boolean get() = sp.getBoolean("asked_notif", false); set(v) = put("asked_notif", v)
 
+    // The auto-sorter's learned model (JSON: category -> word -> count).
+    var autoSortModel: String
+        get() = sp.getString("autosort_model", "") ?: ""
+        set(v) { sp.edit().putString("autosort_model", v).apply() }
+
     // Appearance: the chosen theme (see Themes). 0 = Obsidian Gold.
     var themeId: Int get() = sp.getInt("theme_id", 0); set(v) = sp.edit().putInt("theme_id", v).apply()
 

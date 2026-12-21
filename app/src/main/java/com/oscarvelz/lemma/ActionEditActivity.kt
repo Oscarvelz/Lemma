@@ -382,6 +382,9 @@ class ActionEditActivity : Activity() {
         p.note = noteField.text.toString().trim()
         p.category = category
         p.kind = 2
+        // A new action with no category is an Action; the sorter and
+        // the owner agree on that one without a word.
+        if (existing == null && p.category.isEmpty()) p.category = "Actions"
         p.pinned = if (pinned) 1 else 0
         db.save(p)
         Toast.makeText(this, "Saved “$shortcut”.", Toast.LENGTH_SHORT).show()

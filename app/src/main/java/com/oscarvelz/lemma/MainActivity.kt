@@ -729,9 +729,11 @@ class MainActivity : Activity() {
     private fun renderChips(tabItems: List<Phrase>) {
         val box = chipsBox ?: return
         box.removeAllViews()
-        val cats = tabItems.map { it.category }.filter { it.isNotEmpty() }
-            .distinct().sortedBy { it.lowercase() }
-        if (cats.isEmpty()) {
+        // A smart filter, not a basic one: every chip carries its count,
+        // and the shelf's biggest categories lead the row.
+        val counts = tabItems.filter { it.category.isNotEmpty() }
+            .groupingBy { it.category }.eachCount()
+        if (counts.isEmpty()) {
             box.visibility = View.GONE
             return
         }
@@ -742,20 +744,24 @@ class MainActivity : Activity() {
         row.orientation = LinearLayout.HORIZONTAL
         scroll.addView(row)
         box.addView(scroll)
-        addChip(row, "All", categoryFilter == null) {
+        addChip(row, "All · ${tabItems.size}", categoryFilter == null) {
             categoryFilter = null
             shownCount = PAGE
             refreshList()
         }
+        val cats = counts.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() })
+            .map { it.key }
         for (c in cats) {
-            addChip(row, c, categoryFilter == c) {
+            addChip(row, "$c · ${counts[c]}", categoryFilter == c) {
                 categoryFilter = c
                 shownCount = PAGE
                 refreshList()
             }
         }
-        if (tabItems.any { it.category.isEmpty() }) {
-            addChip(row, "No category", categoryFilter == "") {
+        val uncategorized = tabItems.count { it.category.isEmpty() }
+        if (uncategorized > 0) {
+            addChip(row, "No category · $uncategorized", categoryFilter == "") {
                 categoryFilter = ""
                 shownCount = PAGE
                 refreshList()

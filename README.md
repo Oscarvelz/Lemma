@@ -20,6 +20,21 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.0: the automatic sorter. Oscar had his whole Texpand book
+  categorized from the house (555 elements, fifteen categories drawn
+  from the book itself: the prompt families, Anki & HTML, symbols,
+  selling, personal), delivered as a category-only backup that the
+  importer now supports: it applies categories to existing records
+  and touches nothing else, not a text, not a note, not a setting.
+  In the app, AutoSort carries a seed of generic keyword profiles
+  plus a learned model built on the device from every category in
+  the book and every category set by hand afterwards. A new phrase
+  saved without a category is offered to the sorter and the toast
+  names where it landed; new actions and images take their kind's
+  name. Settings gains "Sort the library automatically", which
+  teaches from the book, then sorts only what has no category, and
+  reports what it could not place. The category filter turns smart:
+  every chip carries its count and the biggest categories lead.
 - 1.8.1: two orders from Oscar's screenshots of 1.8.0. The creation
   card's two bubbles breathe (a real 12dp gap between the filled door
   and the clipboard row), and the door itself is rebuilt as one

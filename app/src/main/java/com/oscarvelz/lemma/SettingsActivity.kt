@@ -137,6 +137,21 @@ class SettingsActivity : Activity() {
         Ui.sectionLabel(library, "Library")
         Ui.valueRow(library, "Shortcuts saved", db.count().toString())
         Ui.valueRow(library, "Saved clipboard copies", prefs.clipHistory().size.toString())
+        Ui.navRow(library, "Sort the library automatically") {
+            val unsorted = db.allPhrases().count { it.category.isEmpty() }
+            if (unsorted == 0) {
+                Ui.inform(this, "Sort the library", "Everything already has a category.")
+            } else {
+                val (sorted, left) = AutoSort.sortLibrary(prefs, db)
+                Ui.inform(
+                    this, "Sort the library",
+                    "Sorted $sorted of $unsorted." +
+                        (if (left > 0) " $left had no clear category and were left as they are." else "") +
+                        " The sorter learned from the categories already in the book, and it learns from every category you set by hand."
+                )
+                recreate()
+            }
+        }
         Ui.navRow(library, "Clear the saved clipboard copies") {
             prefs.clearClips()
             recreate()

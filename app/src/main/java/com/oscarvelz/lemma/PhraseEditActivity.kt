@@ -365,9 +365,23 @@ class PhraseEditActivity : Activity() {
         p.oInstant = overrideVals["instant"] ?: -1
         p.oWithinWords = overrideVals["within"] ?: -1
         p.oUndo = overrideVals["undo"] ?: -1
+        // A new record with no category is offered to the sorter, and
+        // the toast names where it landed. A categorized save teaches
+        // the sorter the owner's hand.
+        val bodyText = if (kind == 1) items.joinToString(" ") else p.phrase
+        var autoCat: String? = null
+        if (existing == null && p.category.isEmpty()) {
+            autoCat = AutoSort.classify(prefs, sc, bodyText, kind)
+            if (autoCat != null) p.category = autoCat!!
+        }
+        if (p.category.isNotEmpty()) AutoSort.learn(prefs, p.category, bodyText)
         // The phrase and its items are one fact, written in one transaction.
         db.saveWithItems(p, if (kind == 1) items else null)
-        Toast.makeText(this, "Saved “$sc”.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            this,
+            if (autoCat != null) "Saved “$sc”. Sorted into $autoCat." else "Saved “$sc”.",
+            Toast.LENGTH_SHORT
+        ).show()
         finish()
     }
 }

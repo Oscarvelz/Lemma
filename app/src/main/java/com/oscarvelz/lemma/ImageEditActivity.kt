@@ -166,6 +166,8 @@ class ImageEditActivity : Activity() {
         p.phrase = imageName
         p.note = noteField.text.toString().trim()
         p.category = category
+        // A new image with no category is an Image, by the same rule.
+        if (existing == null && p.category.isEmpty()) p.category = "Images"
         p.pinned = if (pinned) 1 else 0
         db.save(p)
         // A replaced picture leaves no orphan behind.

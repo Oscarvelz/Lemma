@@ -58,10 +58,33 @@ object Importer {
     // ------------------------------------------------------------ Lemma JSON
 
     private fun importLemmaJson(ctx: Context, db: LemmaDb, raw: String): String {
-        val arr = try {
-            JSONObject(raw).getJSONArray("phrases")
+        val root = try {
+            JSONObject(raw)
         } catch (_: Exception) {
             return REFUSAL
+        }
+        val arr = try {
+            root.getJSONArray("phrases")
+        } catch (_: Exception) {
+            return REFUSAL
+        }
+        // A category-only backup applies categories to the records that
+        // already exist and touches nothing else: not the texts, not the
+        // notes, not the settings. It exists so a library can be sorted
+        // from outside without risking a single letter of it.
+        if (root.optBoolean("categoryOnly", false)) {
+            var updated = 0; var skipped = 0
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val sc = o.optString("shortcut", "")
+                val cat = o.optString("category", "")
+                val existing = if (sc.isEmpty()) null else db.findByShortcut(sc)
+                if (existing == null || cat.isEmpty()) { skipped++; continue }
+                existing.category = cat
+                db.save(existing)
+                updated++
+            }
+            return report("Categories applied.", 0, updated, skipped)
         }
         var added = 0; var updated = 0; var skipped = 0
         for (i in 0 until arr.length()) {
