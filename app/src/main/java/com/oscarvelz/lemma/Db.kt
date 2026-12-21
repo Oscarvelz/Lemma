@@ -5,7 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-/** One saved shortcut. kind: 0 = phrase, 1 = list (its items live in list_items). */
+/** One saved shortcut. kind: 0 = phrase, 1 = list (its items live in list_items), 2 = action (its steps are encoded in the phrase text, see Actions). */
 data class Phrase(
     var id: Long = 0,
     var shortcut: String = "",

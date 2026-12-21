@@ -83,6 +83,7 @@ class MainActivity : Activity() {
         val actions = Ui.card(root)
         Ui.sectionLabel(actions, "Library")
         Ui.button(actions, "New phrase") { startActivity(Intent(this, PhraseEditActivity::class.java)) }
+        Ui.ghostButton(actions, "New action") { startActivity(Intent(this, ActionEditActivity::class.java)) }
         Ui.ghostButton(actions, "New phrase from the clipboard") {
             val clip = Variables.clipboardText(this)
             if (clip.isBlank()) {
@@ -119,6 +120,27 @@ class MainActivity : Activity() {
         listBox = LinearLayout(this)
         listBox.orientation = LinearLayout.VERTICAL
         root.addView(listBox)
+
+        // First run of 1.4: two example actions so the new kind can be tried
+        // the minute it lands. sel3 selects the last three words; cp3 selects
+        // and copies them.
+        if (!prefs.seededActions) {
+            if (db.allPhrases().none { it.kind == 2 }) {
+                val sel = Phrase()
+                sel.shortcut = "sel3"
+                sel.kind = 2
+                sel.phrase = Actions.encode(listOf(AStep("select_words_back", "3")))
+                sel.note = "Example action: select the last three words"
+                db.save(sel)
+                val cp = Phrase()
+                cp.shortcut = "cp3"
+                cp.kind = 2
+                cp.phrase = Actions.encode(listOf(AStep("select_words_back", "3"), AStep("copy_selection")))
+                cp.note = "Example action: copy the last three words"
+                db.save(cp)
+            }
+            prefs.seededActions = true
+        }
     }
 
     private fun refreshList() {
@@ -133,13 +155,21 @@ class MainActivity : Activity() {
         for (p in items) {
             val c = Ui.card(listBox)
             val pin = if (p.pinned == 1) "★  " else ""
-            val head = if (p.kind == 1) "$pin${p.shortcut}  ·  list of ${db.listItems(p.id).size}" else pin + p.shortcut
+            val head = when (p.kind) {
+                1 -> "$pin${p.shortcut}  ·  list of ${db.listItems(p.id).size}"
+                2 -> "$pin${p.shortcut}  ·  action of ${Actions.decode(p.phrase).size} steps"
+                else -> pin + p.shortcut
+            }
             Ui.text(c, head, 16f, Ui.GOLD, bold = true)
             if (p.kind == 0) Ui.text(c, p.phrase, 14f, Ui.TEXT)
+            if (p.kind == 2) {
+                val summary = Actions.decode(p.phrase).take(3).joinToString("  ·  ") { Actions.describe(it) }
+                if (summary.isNotEmpty()) Ui.text(c, summary, 13f, Ui.MUTED)
+            }
             if (p.useCount > 0) Ui.valueRow(c, "Used", "${p.useCount} times")
             if (p.note.isNotEmpty()) Ui.text(c, p.note, 13f, Ui.MUTED)
             c.setOnClickListener {
-                val i = Intent(this, PhraseEditActivity::class.java)
+                val i = Intent(this, if (p.kind == 2) ActionEditActivity::class.java else PhraseEditActivity::class.java)
                 i.putExtra("id", p.id)
                 startActivity(i)
             }
@@ -285,7 +315,7 @@ class MainActivity : Activity() {
     private fun buildCsv(): String {
         val sb = StringBuilder("shortcut,phrase,note\n")
         for (p in db.allPhrases()) {
-            if (p.kind == 1) continue
+            if (p.kind != 0) continue
             sb.append(csvCell(p.shortcut)).append(',').append(csvCell(p.phrase)).append(',').append(csvCell(p.note)).append('\n')
         }
         return sb.toString()

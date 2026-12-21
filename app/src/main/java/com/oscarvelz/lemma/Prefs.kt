@@ -28,6 +28,9 @@ class Prefs(ctx: Context) {
     // Safety: never expand inside a password field unless the user says so.
     var workInPasswords: Boolean get() = sp.getBoolean("work_in_passwords", false); set(v) = put("work_in_passwords", v)
 
+    // One-time seed of the two example actions (1.4).
+    var seededActions: Boolean get() = sp.getBoolean("seeded_actions", false); set(v) = put("seeded_actions", v)
+
     // Per-app replacement road, learned from real attempts:
     // 0 = unknown, 1 = set-text works, 2 = paste works better here.
     fun road(pkg: String): Int = sp.getInt("road_$pkg", 0)

@@ -169,6 +169,7 @@ class ExpansionService : AccessibilityService() {
                 val p = db.findByShortcut(word)
                 if (p != null && eff(p.oTrigger, prefs.expandOnTrigger)) {
                     if (p.kind == 1) { showChooser(p, node, start, sel - 1, pkg, trigger); return }
+                    if (p.kind == 2) { runAction(node, p, start, sel, start + word.length + 1, pkg); return }
                     expand(node, p, typed = word, start = start, end = sel, trigger = trigger, pkg = pkg)
                     return
                 }
@@ -177,6 +178,7 @@ class ExpansionService : AccessibilityService() {
                     for (len in word.length - 1 downTo 2) {
                         val suffix = word.substring(word.length - len)
                         val sp = db.findByShortcut(suffix) ?: continue
+                        if (sp.kind != 0) continue
                         if (!eff(sp.oWithinWords, prefs.withinWords)) continue
                         if (!eff(sp.oTrigger, prefs.expandOnTrigger)) continue
                         expand(node, sp, typed = suffix, start = sel - 1 - len, end = sel, trigger = trigger, pkg = pkg)
@@ -238,6 +240,119 @@ class ExpansionService : AccessibilityService() {
             noteSuccess(pkg, p.id); return
         }
         prefs.noteFailure(pkg)
+    }
+
+    // --------------------------------------------------------------- actions
+
+    /** Set the whole field text and a selection range, verifying the text. */
+    private fun setTextRange(node: AccessibilityNodeInfo, newText: String, selStart: Int, selEnd: Int): Boolean {
+        val args = Bundle()
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newText)
+        val ok = try { node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) } catch (_: Exception) { false }
+        if (!ok) return false
+        val selArgs = Bundle()
+        selArgs.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, selStart.coerceIn(0, newText.length))
+        selArgs.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, selEnd.coerceIn(0, newText.length))
+        try { node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs) } catch (_: Exception) {}
+        node.refresh()
+        return node.text?.toString() == newText
+    }
+
+    /**
+     * Run an action's steps over a field state and write the result back
+     * once. Clipboard and share steps act as the sequence reaches them.
+     */
+    private fun executeSteps(node: AccessibilityNodeInfo, p: Phrase, fieldText: String, init: AState): Boolean {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val fx = object : Actions.Effects {
+            override fun readClip(): String = Variables.clipboardText(this@ExpansionService)
+            override fun writeClip(text: String) {
+                try { cm.setPrimaryClip(ClipData.newPlainText("lemma", text)) } catch (_: Exception) {}
+            }
+            override fun share(text: String) {
+                try {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(Intent.createChooser(send, null).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+                } catch (_: Exception) {}
+            }
+            override fun email(text: String) {
+                try {
+                    val send = Intent(Intent.ACTION_SENDTO).apply {
+                        data = android.net.Uri.parse("mailto:")
+                        putExtra(Intent.EXTRA_TEXT, text)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(Intent.createChooser(send, null).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+                } catch (_: Exception) { share(text) }
+            }
+        }
+        var st = init.clamped()
+        for (step in Actions.decode(p.phrase)) {
+            val s = if (step.code == "insert") {
+                val (body, _) = Variables.apply(step.param, this)
+                AStep("insert", body.replace("%|", ""))
+            } else step
+            st = Actions.apply(st, s, fx)
+        }
+        if (setTextRange(node, st.text, st.selStart, st.selEnd)) return true
+        // Degraded road: paste the resulting text over the whole field.
+        return pasteReplace(node, 0, fieldText.length, st.text, st.selEnd)
+    }
+
+    /** An action typed as a shortcut: remove the shortcut (and its trigger), then run. */
+    private fun runAction(
+        node: AccessibilityNodeInfo, p: Phrase,
+        cutStart: Int, cutEnd: Int, undoBeforeSel: Int, pkg: String
+    ) {
+        hidePreview(); hidePanel()
+        val fieldText = node.text?.toString() ?: curText
+        val cs = cutStart.coerceIn(0, fieldText.length)
+        val ce = cutEnd.coerceIn(cs, fieldText.length)
+        val base = fieldText.removeRange(cs, ce)
+        val ok = executeSteps(node, p, fieldText, AState(base, cs, cs))
+        if (ok) {
+            val after = node.text?.toString() ?: base
+            lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
+                UndoState(pkg, fieldText, after, undoBeforeSel, System.currentTimeMillis())
+            else null
+            noteSuccess(pkg, p.id)
+        } else prefs.noteFailure(pkg)
+    }
+
+    /** An action tapped in the assistant: run it on the field it came from. */
+    private fun runActionOnTarget(p: Phrase) {
+        var node = focusedEditNode()
+        val target = assistantTarget
+        if (node != null && target != null && System.currentTimeMillis() - target.at < 120_000) {
+            val focusedText = node.text?.toString() ?: ""
+            if (focusedText != target.text) {
+                val root = rootInActiveWindow
+                val recovered = if (root != null) findEditableByText(root, target.text) else null
+                if (recovered != null) node = recovered
+            }
+        }
+        if (node == null) { if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg); return }
+        val cur = node.text?.toString() ?: ""
+        var sel = node.textSelectionStart
+        var selEnd = node.textSelectionEnd
+        if (target != null && cur == target.text && System.currentTimeMillis() - target.at < 120_000) {
+            sel = target.sel; selEnd = target.selEnd
+        }
+        if (sel < 0) { sel = cur.length; selEnd = cur.length }
+        sel = sel.coerceIn(0, cur.length)
+        selEnd = selEnd.coerceIn(sel, cur.length)
+        val ok = executeSteps(node, p, cur, AState(cur, sel, selEnd))
+        if (ok) {
+            val after = node.text?.toString() ?: cur
+            lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
+                UndoState(curPkg, cur, after, sel, System.currentTimeMillis())
+            else null
+            noteSuccess(curPkg, p.id)
+        } else if (curPkg.isNotEmpty()) prefs.noteFailure(curPkg)
     }
 
     private fun setText(node: AccessibilityNodeInfo, newText: String, newSel: Int): Boolean {
@@ -424,7 +539,11 @@ class ExpansionService : AccessibilityService() {
         val lay = card()
         val flat = p.phrase.replace('\n', ' ')
         val shown = if (flat.length > 60) flat.take(60) + "…" else flat
-        val label = if (p.kind == 1) "${p.shortcut}  ·  list…" else "${p.shortcut}  →  $shown"
+        val label = when (p.kind) {
+            1 -> "${p.shortcut}  ·  list…"
+            2 -> "${p.shortcut}  →  action · ${Actions.decode(p.phrase).size} steps"
+            else -> "${p.shortcut}  →  $shown"
+        }
         val tv = row(label, 15f, bold = true)
         tv.setTextColor(Color.rgb(216, 164, 65))
         tv.setOnClickListener {
@@ -432,6 +551,7 @@ class ExpansionService : AccessibilityService() {
             val (word, start) = wordBefore(curText, curSel)
             if (word.isNotEmpty()) {
                 if (p.kind == 1) showChooser(p, node, start, curSel, curPkg)
+                else if (p.kind == 2) runAction(node, p, start, curSel, start + word.length, curPkg)
                 else expand(node, p, word, start, curSel, null, curPkg)
             }
         }
@@ -484,7 +604,11 @@ class ExpansionService : AccessibilityService() {
 
     private fun showSuggestionList(matches: List<Phrase>) {
         val items = matches.map {
-            if (it.kind == 1) "${it.shortcut}  ·  list" else "${it.shortcut}  →  ${it.phrase.replace('\n', ' ').take(50)}"
+            when (it.kind) {
+                1 -> "${it.shortcut}  ·  list"
+                2 -> "${it.shortcut}  ·  action · ${Actions.decode(it.phrase).size} steps"
+                else -> "${it.shortcut}  →  ${it.phrase.replace('\n', ' ').take(50)}"
+            }
         }
         showPanel("Suggestions", items) { i ->
             val node = focusedEditNode() ?: return@showPanel
@@ -492,6 +616,7 @@ class ExpansionService : AccessibilityService() {
             if (word.isNotEmpty()) {
                 val p = matches[i]
                 if (p.kind == 1) showChooser(p, node, start, curSel, curPkg)
+                else if (p.kind == 2) runAction(node, p, start, curSel, start + word.length, curPkg)
                 else expand(node, p, word, start, curSel, null, curPkg)
             }
         }
@@ -610,11 +735,17 @@ class ExpansionService : AccessibilityService() {
             }
             for (p in list) {
                 val pin = if (p.pinned == 1) "★  " else ""
-                val label = if (p.kind == 1) "$pin${p.shortcut}  ·  list" else "$pin${p.shortcut}  →  ${p.phrase.replace('\n', ' ').take(50)}"
+                val label = when (p.kind) {
+                    1 -> "$pin${p.shortcut}  ·  list"
+                    2 -> "$pin${p.shortcut}  ·  action · ${Actions.decode(p.phrase).size} steps"
+                    else -> "$pin${p.shortcut}  →  ${p.phrase.replace('\n', ' ').take(50)}"
+                }
                 val tv = row(label, 16f)
                 tv.setOnClickListener {
                     hidePanel()
-                    if (p.kind == 1) {
+                    if (p.kind == 2) {
+                        handler.postDelayed({ runActionOnTarget(p) }, 40)
+                    } else if (p.kind == 1) {
                         val items = db.listItems(p.id)
                         val shown = items.map { it.replace('\n', ' ') }
                         showPanel(p.shortcut, shown) { i ->

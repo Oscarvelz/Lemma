@@ -20,6 +20,18 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.4: Actions, the third kind of shortcut (the one the original sold as
+  Premium and then took away when it stopped recognising a paid licence).
+  An action runs a sequence of steps over the field being typed in:
+  cursor to start/end; select all / before / after the cursor / the last
+  or next N words; copy, cut and paste over the same territories and the
+  selection; delete over the same territories; transform the field
+  (uppercase, lowercase, title case, clean spaces, bullet or numbered
+  list); insert text (variables work); share or email the field. Actions
+  run from their shortcut with a trigger or a tap on the preview, and
+  from the assistant. Backspace right after undoes the whole action.
+  Two examples are seeded on first run: `sel3` selects the last three
+  words, `cp3` copies them. Free, like everything in Lemma.
 - 1.3: the wrap law applied to every surface. Bordered territory cards,
   every row its own sunken card, nothing loose: the home header carries
   the icon and the promise as one piece, status reads as label and value

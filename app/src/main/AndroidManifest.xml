@@ -33,6 +33,7 @@
         </activity>
 
         <activity android:name=".PhraseEditActivity" android:exported="true" />
+        <activity android:name=".ActionEditActivity" android:exported="false" />
         <activity android:name=".SurvivalActivity" android:exported="true" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".AppFilterActivity" android:exported="false" />
