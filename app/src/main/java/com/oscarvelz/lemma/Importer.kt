@@ -206,25 +206,30 @@ object Importer {
         // Read the whole ZIP first: entry name to bytes, images apart.
         val entries = LinkedHashMap<String, ByteArray>()
         val images = HashMap<String, ByteArray>()
+        val zip = ZipInputStream(ByteArrayInputStream(bytes))
         try {
-            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-                var total = 0L
-                while (true) {
-                    val e = zip.nextEntry ?: break
-                    val data = zip.readBytes()
-                    total += data.size
-                    if (total > 64L * 1024 * 1024) return "That backup is too large to be a phrase backup. Nothing was imported."
-                    if (e.name.startsWith("images/")) {
-                        images[e.name.substringAfterLast('/')] = data
-                    } else if (!e.isDirectory) {
-                        entries[e.name] = data
-                    }
-                    zip.closeEntry()
+            var total = 0L
+            var e = zip.nextEntry
+            while (e != null) {
+                val data = zip.readBytes()
+                total += data.size
+                if (total > 64L * 1024 * 1024) {
+                    try { zip.close() } catch (_: Exception) {}
+                    return "That backup is too large to be a phrase backup. Nothing was imported."
                 }
+                if (e.name.startsWith("images/")) {
+                    images[e.name.substringAfterLast('/')] = data
+                } else if (!e.isDirectory) {
+                    entries[e.name] = data
+                }
+                zip.closeEntry()
+                e = zip.nextEntry
             }
         } catch (_: Exception) {
+            try { zip.close() } catch (_: Exception) {}
             return REFUSAL
         }
+        try { zip.close() } catch (_: Exception) {}
         if (entries.isEmpty()) return REFUSAL
 
         var phrases = 0; var lists = 0; var actions = 0; var imageCount = 0
