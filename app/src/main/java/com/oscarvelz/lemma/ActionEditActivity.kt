@@ -144,76 +144,31 @@ class ActionEditActivity : Activity() {
                 openFamily = if (openFamily == family) "" else family
                 buildCatalogue(host)
             }
-            // Chips are sized to their labels: a long label takes the whole
-            // row instead of wrapping inside a half-width chip.
-            var pendingShort: StepDef? = null
-            fun chipRow(defsInRow: List<StepDef>) {
-                val rowLay = LinearLayout(this)
-                rowLay.orientation = LinearLayout.HORIZONTAL
-                for (def in defsInRow) {
-                    val chip = LinearLayout(this)
-                    chip.orientation = LinearLayout.VERTICAL
-                    chip.gravity = Gravity.CENTER_VERTICAL
-                    val bg = android.graphics.drawable.GradientDrawable()
-                    bg.setColor(Ui.GOLD_TINT)
-                    bg.cornerRadius = Ui.dp(this, 10).toFloat()
-                    bg.setStroke(1, Ui.borderOf(Ui.GOLD))
-                    chip.background = bg
-                    chip.minimumHeight = Ui.dp(this, 44)
-                    chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6))
-                    val t1 = TextView(this)
-                    t1.text = def.label
-                    t1.textSize = 13f
-                    t1.setTextColor(Ui.GOLD)
-                    t1.setTypeface(t1.typeface, android.graphics.Typeface.BOLD)
-                    chip.addView(t1)
-                    chip.setOnClickListener { onPickStep(def) }
-                    val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    lp.rightMargin = Ui.dp(this, 8)
-                    lp.bottomMargin = Ui.dp(this, 8)
-                    rowLay.addView(chip, lp)
-                }
-                if (defsInRow.size == 1) {
-                    val filler = View(this)
-                    filler.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    rowLay.addView(filler)
-                }
-                grid.addView(rowLay)
-            }
+            // The options unfold as uniform rows (Oscar's order,
+            // 2026-12-22: the gold chips paired by label length read
+            // ragged and loud). One step per sunken row, the label in
+            // plain text, and a gold plus at the right end: the row
+            // is an addition waiting to happen.
             for (def in defs) {
-                if (def.label.length > 26) {
-                    pendingShort?.let { chipRow(listOf(it)); pendingShort = null }
-                    val rowLay = LinearLayout(this)
-                    rowLay.orientation = LinearLayout.HORIZONTAL
-                    val chip = LinearLayout(this)
-                    chip.orientation = LinearLayout.VERTICAL
-                    chip.gravity = Gravity.CENTER_VERTICAL
-                    val bg = android.graphics.drawable.GradientDrawable()
-                    bg.setColor(Ui.GOLD_TINT)
-                    bg.cornerRadius = Ui.dp(this, 10).toFloat()
-                    bg.setStroke(1, Ui.borderOf(Ui.GOLD))
-                    chip.background = bg
-                    chip.minimumHeight = Ui.dp(this, 44)
-                    chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6))
-                    val t1 = TextView(this)
-                    t1.text = def.label
-                    t1.textSize = 13f
-                    t1.setTextColor(Ui.GOLD)
-                    t1.setTypeface(t1.typeface, android.graphics.Typeface.BOLD)
-                    chip.addView(t1)
-                    chip.setOnClickListener { onPickStep(def) }
-                    val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                    lp.bottomMargin = Ui.dp(this, 8)
-                    rowLay.addView(chip, lp)
-                    grid.addView(rowLay)
-                } else if (pendingShort == null) {
-                    pendingShort = def
-                } else {
-                    chipRow(listOf(pendingShort!!, def))
-                    pendingShort = null
-                }
+                val rowLay = Ui.rowCard(grid)
+                rowLay.orientation = LinearLayout.HORIZONTAL
+                rowLay.gravity = Gravity.CENTER_VERTICAL
+                rowLay.minimumHeight = Ui.dp(this, 52)
+                val t1 = TextView(this)
+                t1.text = def.label
+                t1.textSize = 15f
+                t1.setTextColor(Ui.TEXT)
+                t1.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                rowLay.addView(t1)
+                val plus = TextView(this)
+                plus.text = "+"
+                plus.textSize = 20f
+                plus.setTextColor(Ui.GOLD)
+                plus.setTypeface(plus.typeface, android.graphics.Typeface.BOLD)
+                rowLay.addView(plus)
+                Ui.pressable(rowLay)
+                rowLay.setOnClickListener { onPickStep(def) }
             }
-            pendingShort?.let { chipRow(listOf(it)) }
         }
     }
 

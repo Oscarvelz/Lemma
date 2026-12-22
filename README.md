@@ -20,6 +20,17 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.26: the add door moves to the top, and the catalogue
+  calms down (carrying 1.9.25's arrows and icons). (1) Oscar:
+  adding a category must not wait at the bottom of the list.
+  The Category box now carries a plus in its header, in the
+  accent tint cell; tapping it opens the same New category
+  prompt, and "New category..." no longer exists as a row.
+  Ui.choose and the dialog shell learned the header door, so
+  any box can have one. (2) The step catalogue's options were
+  gold chips paired by label length, ragged and loud; they now
+  unfold as uniform sunken rows, one step per row, the label
+  in plain text and a gold plus at the right end.
 - 1.9.25: arrows and icons, two orders from Oscar's editor
   screenshots. (1) Undo and redo, the classic curved arrows, in
   the phrase editor: a pair stands at the right of the Phrase

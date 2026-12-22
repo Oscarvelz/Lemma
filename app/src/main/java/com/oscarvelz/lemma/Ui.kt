@@ -449,20 +449,28 @@ object Ui {
             val items = ArrayList<String>()
             items.add("No category")
             items.addAll(cats)
-            items.add("New category…")
             val found = cats.indexOf(current)
             val sel = if (current.isEmpty() || found < 0) 0 else found + 1
-            choose(activity, "Category", items, sel) { which ->
-                when {
-                    which == 0 -> { current = ""; paint(); onPick("") }
-                    which == items.size - 1 -> input(
+            // Adding a category is a door in the box's header now
+            // (Oscar's order, 2026-12-22), not the last row of the
+            // list where it waited under fifteen categories.
+            choose(
+                activity, "Category", items, sel,
+                headerActionIcon = R.drawable.ic_plus,
+                onHeaderAction = {
+                    input(
                         activity, "New category", "Name the category for this shortcut.",
                         if (found < 0) current else "", false, "Use it"
                     ) { name ->
                         current = name.trim()
                         paint(); onPick(current)
                     }
-                    else -> { current = cats[which - 1]; paint(); onPick(current) }
+                }
+            ) { which ->
+                if (which == 0) {
+                    current = ""; paint(); onPick("")
+                } else {
+                    current = cats[which - 1]; paint(); onPick(current)
                 }
             }
         }
@@ -556,8 +564,11 @@ object Ui {
 
     private fun dialogShell(
         activity: Activity, title: String, body: String?,
-        iconRes: Int = R.drawable.ic_medallion
+        iconRes: Int = R.drawable.ic_medallion,
+        headerActionIcon: Int? = null,
+        onHeaderAction: (() -> Unit)? = null
     ): Pair<AlertDialog, LinearLayout> {
+        var dlgRef: AlertDialog? = null
         val lay = LinearLayout(activity)
         lay.orientation = LinearLayout.VERTICAL
         lay.setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), dp(activity, 18))
@@ -581,7 +592,25 @@ object Ui {
         t.textSize = 17f
         t.setTextColor(GOLD)
         t.setTypeface(t.typeface, Typeface.BOLD)
+        if (headerActionIcon != null && onHeaderAction != null) {
+            t.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
         headRow.addView(t)
+        if (headerActionIcon != null && onHeaderAction != null) {
+            // A door in the header (Oscar's order, 2026-12-22, for the
+            // Category box: adding must live at the top, not buried
+            // as the last row of the list).
+            val addBtn = android.widget.ImageView(activity)
+            try { addBtn.setImageResource(headerActionIcon) } catch (_: Exception) {}
+            addBtn.setColorFilter(GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
+            addBtn.contentDescription = "Add"
+            addBtn.setPadding(dp(activity, 8), dp(activity, 8), dp(activity, 8), dp(activity, 8))
+            addBtn.background = box(activity, GOLD_TINT, 10, borderOf(GOLD))
+            val alp = LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36))
+            headRow.addView(addBtn, alp)
+            pressable(addBtn)
+            addBtn.setOnClickListener { dlgRef?.dismiss(); onHeaderAction() }
+        }
         lay.addView(headRow)
         val line = View(activity)
         val fade = GradientDrawable(
@@ -605,6 +634,7 @@ object Ui {
             lay.addView(b)
         }
         val dlg = AlertDialog.Builder(activity).setView(lay).create()
+        dlgRef = dlg
         dlg.setOnShowListener {
             dlg.window?.setBackgroundDrawable(box(activity, CARD, 20, borderOf(GOLD)))
         }
@@ -672,9 +702,11 @@ object Ui {
     /** A single choice from a list of house rows; the current one wears the tint. */
     fun choose(
         activity: Activity, title: String, items: List<String>,
-        selectedIndex: Int = -1, iconRes: Int = R.drawable.ic_medallion, onPick: (Int) -> Unit
+        selectedIndex: Int = -1, iconRes: Int = R.drawable.ic_medallion,
+        headerActionIcon: Int? = null, onHeaderAction: (() -> Unit)? = null,
+        onPick: (Int) -> Unit
     ) {
-        val (dlg, lay) = dialogShell(activity, title, null, iconRes)
+        val (dlg, lay) = dialogShell(activity, title, null, iconRes, headerActionIcon, onHeaderAction)
         // The list scrolls inside a capped window (1.9.22): until now
         // every row was stacked in the dialog with no scroll and no
         // cap, so a long list (his fifteen categories) overflowed
