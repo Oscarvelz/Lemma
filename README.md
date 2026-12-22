@@ -20,6 +20,19 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.27: the Doors box, judged as a Faro window (carrying
+  1.9.26). Oscar's photo of the box in the light theme showed
+  two wrap-law defects. (1) The doors glyph beside the title
+  was a ghost: the dialog shell set the header icon untinted,
+  and the stroke icons are drawn white for runtime tinting, so
+  in Ivory there was nothing to see. The shell now tints the
+  header glyph with the accent, always; the medallion is a
+  monochrome gold mark, so the tint is faithful to it too.
+  (2) Six loose text rows with nothing ordering them: rule 15
+  says the icons order the pieces. Ui.choose learned per-row
+  icons, and every door now carries its own: power for the
+  switch, the medallion for the assistant, a heart for
+  Survival, arrows for import and export, sliders for Settings.
 - 1.9.26: the add door moves to the top, and the catalogue
   calms down (carrying 1.9.25's arrows and icons). (1) Oscar:
   adding a category must not wait at the bottom of the list.

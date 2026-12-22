@@ -584,6 +584,13 @@ object Ui {
         headRow.gravity = Gravity.CENTER_VERTICAL
         val icon = android.widget.ImageView(activity)
         try { icon.setImageResource(iconRes) } catch (_: Exception) {}
+        // The header glyph is tinted with the accent, always: the
+        // stroke icons are drawn white for runtime tinting, and
+        // untinted they vanished against the light theme (Oscar's
+        // Doors photo, 2026-12-22: the doors glyph was a ghost).
+        // The medallion is a monochrome gold mark, so the tint is
+        // faithful to it too.
+        icon.setColorFilter(GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
         val ilp = LinearLayout.LayoutParams(dp(activity, 26), dp(activity, 26))
         ilp.rightMargin = dp(activity, 10)
         headRow.addView(icon, ilp)
@@ -704,6 +711,7 @@ object Ui {
         activity: Activity, title: String, items: List<String>,
         selectedIndex: Int = -1, iconRes: Int = R.drawable.ic_medallion,
         headerActionIcon: Int? = null, onHeaderAction: (() -> Unit)? = null,
+        itemIcons: List<Int>? = null,
         onPick: (Int) -> Unit
     ) {
         val (dlg, lay) = dialogShell(activity, title, null, iconRes, headerActionIcon, onHeaderAction)
@@ -739,6 +747,17 @@ object Ui {
             host.minimumHeight = dp(activity, 52)
             if (i == selectedIndex) {
                 host.background = box(activity, GOLD_TINT, 12, borderOf(GOLD))
+            }
+            // A row may carry its own icon (wrap law rule 15: the
+            // icons order the pieces), tinted with the accent.
+            val itemIcon = itemIcons?.getOrNull(i) ?: 0
+            if (itemIcon != 0) {
+                val iv = android.widget.ImageView(activity)
+                try { iv.setImageResource(itemIcon) } catch (_: Exception) {}
+                iv.setColorFilter(GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
+                val iilp = LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22))
+                iilp.rightMargin = dp(activity, 10)
+                host.addView(iv, iilp)
             }
             val tv = TextView(activity)
             tv.text = item

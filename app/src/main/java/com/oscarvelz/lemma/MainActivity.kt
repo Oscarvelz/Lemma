@@ -375,7 +375,11 @@ class MainActivity : Activity() {
                 "Export",
                 "Settings"
             ),
-            iconRes = R.drawable.ic_doors
+            iconRes = R.drawable.ic_doors,
+            itemIcons = listOf(
+                R.drawable.ic_power, R.drawable.ic_medallion, R.drawable.ic_heart,
+                R.drawable.ic_import, R.drawable.ic_export, R.drawable.ic_sliders
+            )
         ) { which ->
             when (which) {
                 0 -> {
