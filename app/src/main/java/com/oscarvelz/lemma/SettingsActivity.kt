@@ -35,12 +35,17 @@ class SettingsActivity : Activity() {
             host.gravity = android.view.Gravity.CENTER_VERTICAL
             host.minimumHeight = Ui.dp(this, 52)
             if (active) {
-                // The chosen one wears the state language of the whole app:
-                // tint ground, accent border. Not a whispered caption.
+                // The chosen one wears the state language of the whole
+                // app, blended solid: until 1.9.29 the ground was the
+                // translucent tint laid over the pale card, which in
+                // Ivory washed out until the active row was the
+                // plainest of the three (Oscar's photo, 2026-12-22).
+                // A check at the right carries the state too, so it
+                // never hangs on color alone.
                 val bg = android.graphics.drawable.GradientDrawable()
-                bg.setColor(Ui.GOLD_TINT)
+                bg.setColor(Ui.mix(Ui.GOLD, Ui.SUNKEN, 0.25f))
                 bg.cornerRadius = Ui.dp(this, 12).toFloat()
-                bg.setStroke(1, Ui.borderOf(Ui.GOLD))
+                bg.setStroke(Ui.dp(this, 1), Ui.borderOf(Ui.GOLD))
                 host.background = bg
             }
             for (c in listOf(t.bg, t.accent, t.text)) {
@@ -48,7 +53,10 @@ class SettingsActivity : Activity() {
                 val d = android.graphics.drawable.GradientDrawable()
                 d.shape = android.graphics.drawable.GradientDrawable.OVAL
                 d.setColor(c)
-                d.setStroke(1, t.stroke)
+                // A 1dp rim, not 1px: at phone density a pixel-wide
+                // rim is a hairline that vanishes, and the pale
+                // swatches went with it.
+                d.setStroke(Ui.dp(this, 1), t.stroke)
                 dot.background = d
                 val dlp = LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18))
                 dlp.rightMargin = Ui.dp(this, 6)
@@ -60,6 +68,13 @@ class SettingsActivity : Activity() {
             name.setTextColor(Ui.TEXT)
             name.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             host.addView(name)
+            if (active) {
+                val check = android.widget.ImageView(this)
+                try { check.setImageResource(R.drawable.ic_check) } catch (_: Exception) {}
+                check.setColorFilter(Ui.GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
+                check.contentDescription = "In use"
+                host.addView(check, LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20)))
+            }
             Ui.pressable(host)
             host.setOnClickListener {
                 if (prefs.themeId != t.id) { prefs.themeId = t.id; recreate() }
@@ -76,7 +91,7 @@ class SettingsActivity : Activity() {
         Ui.switchRow(beh, "Backspace right after undoes", prefs.undoOnBackspace) { prefs.undoOnBackspace = it }
         Ui.text(
             beh,
-            "Instant and the trigger can both be on: a phrase set to expand instantly fires the moment it is typed, and the trigger governs the rest.",
+            "Instant and the trigger can both be on: an instant phrase fires as it is typed; the trigger governs the rest.",
             13f, Ui.MUTED
         )
 
@@ -93,7 +108,7 @@ class SettingsActivity : Activity() {
 
         val panels = Ui.card(root)
         Ui.sectionLabel(panels, "Panels")
-        Ui.text(panels, "Floating panels sit clear of the field: at the top of the screen, or at the centre when the field rides high. Opacity applies to every one of them.", 13f, Ui.MUTED)
+        Ui.text(panels, "Panels float clear of the field, at the top or the centre. This opacity governs them all.", 13f, Ui.MUTED)
         sliderRow(
             panels, "Opacity", "${prefs.overlayOpacity}%",
             min = 50, max = 100, value = prefs.overlayOpacity,

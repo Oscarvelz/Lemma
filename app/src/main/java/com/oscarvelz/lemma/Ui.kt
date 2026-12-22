@@ -153,6 +153,18 @@ object Ui {
     fun borderOf(color: Int): Int =
         Color.argb(115, Color.red(color), Color.green(color), Color.blue(color))
 
+    /**
+     * An opaque blend: [f] of c1 over (1 - f) of c2. A translucent
+     * tint laid over a pale ground washes out to nothing (the
+     * active theme row in Ivory, 2026-12-22); a state that must be
+     * seen is blended solid instead.
+     */
+    fun mix(c1: Int, c2: Int, f: Float): Int = Color.rgb(
+        (Color.red(c1) * f + Color.red(c2) * (1 - f)).toInt(),
+        (Color.green(c1) * f + Color.green(c2) * (1 - f)).toInt(),
+        (Color.blue(c1) * f + Color.blue(c2) * (1 - f)).toInt()
+    )
+
     /** A stronger tint, for the moment a finger is on the surface. */
     fun pressedTintOf(color: Int): Int =
         Color.argb(84, Color.red(color), Color.green(color), Color.blue(color))
@@ -509,7 +521,10 @@ object Ui {
         val ctx = parent.context
         val d = ctx.getDrawable(R.drawable.ic_search)
         if (d != null) {
-            d.setTint(MUTED)
+            // The lens wears the accent: the search is the working
+            // field of the shelf, and its mark says so (Oscar,
+            // 2026-12-22: the filter pair must not look flat).
+            d.setTint(GOLD)
             val s = dp(ctx, 20)
             d.setBounds(0, 0, s, s)
             e.setCompoundDrawables(d, null, null, null)
@@ -540,7 +555,20 @@ object Ui {
             intArrayOf(-android.R.attr.state_checked)
         )
         sw.thumbTintList = ColorStateList(states, intArrayOf(GOLD, MUTED))
-        sw.trackTintList = ColorStateList(states, intArrayOf(GOLD_TINT, SUNKEN))
+        // The track must read in both states. Until 1.9.29 the off
+        // track was tinted SUNKEN, the row's own color, so the
+        // switch was a lone dot and its state hung on the dot's
+        // color alone; the on track was the 13% tint, nearly as
+        // faint. Now the on track is the accent at half strength
+        // and the off track a visible grey, so position and track
+        // together tell the state.
+        sw.trackTintList = ColorStateList(
+            states,
+            intArrayOf(
+                Color.argb(140, Color.red(GOLD), Color.green(GOLD), Color.blue(GOLD)),
+                Color.argb(97, Color.red(MUTED), Color.green(MUTED), Color.blue(MUTED))
+            )
+        )
         sw.setOnCheckedChangeListener { _, v -> onChange(v) }
         rowLay.addView(sw)
         rowLay.layoutParams = LinearLayout.LayoutParams(

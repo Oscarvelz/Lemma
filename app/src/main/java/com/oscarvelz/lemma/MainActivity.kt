@@ -126,9 +126,9 @@ class MainActivity : Activity() {
         val searchCard = Ui.card(root)
         phrasesLabel = Ui.sectionLabel(searchCard, "Your phrases")
         captionView = Ui.text(searchCard, "Tap a row to edit it. Hold it to delete it.", 12f, Ui.MUTED)
-        filterBox = LinearLayout(this)
-        filterBox?.orientation = LinearLayout.VERTICAL
-        searchCard.addView(filterBox)
+        // The search stands first and the category below it
+        // (Oscar's order, 2026-12-22): the field you type in leads,
+        // the filter follows.
         val search = Ui.searchField(searchCard, "Search shortcuts, phrases, notes")
         searchField = search
         search.addTextChangedListener(object : TextWatcher {
@@ -140,6 +140,9 @@ class MainActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
+        filterBox = LinearLayout(this)
+        filterBox?.orientation = LinearLayout.VERTICAL
+        searchCard.addView(filterBox)
 
         listBox = LinearLayout(this)
         listBox.orientation = LinearLayout.VERTICAL
@@ -771,7 +774,38 @@ class MainActivity : Activity() {
             "" -> "No category · ${tabItems.count { it.category.isEmpty() }}"
             else -> "$cf · ${counts[cf] ?: 0}"
         }
-        Ui.navRow(box, "Category: $current") {
+        // The filter row wears its own dress (Oscar, 2026-12-22):
+        // a solid accent tint with its border and a tag at the
+        // left, so it never reads as a twin of the search field
+        // above it. A plain navRow here was one more flat slab.
+        val host = Ui.rowCard(box)
+        host.orientation = LinearLayout.HORIZONTAL
+        host.gravity = android.view.Gravity.CENTER_VERTICAL
+        host.minimumHeight = Ui.dp(this, 52)
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.setColor(Ui.mix(Ui.GOLD, Ui.SUNKEN, 0.22f))
+        bg.cornerRadius = Ui.dp(this, 12).toFloat()
+        bg.setStroke(Ui.dp(this, 1), Ui.borderOf(Ui.GOLD))
+        host.background = bg
+        val tag = android.widget.ImageView(this)
+        try { tag.setImageResource(R.drawable.ic_tag) } catch (_: Exception) {}
+        tag.setColorFilter(Ui.GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
+        val tlp = LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20))
+        tlp.rightMargin = Ui.dp(this, 10)
+        host.addView(tag, tlp)
+        val label = TextView(this)
+        label.text = "Category: $current"
+        label.textSize = 15f
+        label.setTextColor(Ui.TEXT)
+        label.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        host.addView(label)
+        val chev = TextView(this)
+        chev.text = "›"
+        chev.textSize = 20f
+        chev.setTextColor(Ui.GOLD)
+        host.addView(chev)
+        Ui.pressable(host)
+        host.setOnClickListener {
             val labels = ArrayList<String>()
             val values = ArrayList<String?>()
             labels.add("All · ${tabItems.size}"); values.add(null)

@@ -20,6 +20,25 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.29: two form orders from Oscar's photos. (1) On Home the
+  search stands first and the category selector below it, and
+  the pair stops looking like twin flat slabs: the search keeps
+  its sunken field with the lens now in the accent, and the
+  filter row wears a solid accent tint with its border and a
+  tag icon, the dress of a chosen state. (2) Settings, judged
+  as a Faro window under the wrap law. The switches' tracks did
+  not read: the off track was tinted the row's own sunken color
+  and vanished, the on track was the faint 13% tint, so state
+  hung on the knob's color alone; the tracks now carry the
+  accent at half strength on, a visible grey off. The active
+  theme row's translucent tint washed out over the pale Ivory
+  card until the chosen theme was the plainest row of the
+  three: its ground is now a solid blend, its border a real
+  1dp, and a check at the right carries the state with the
+  color. The swatch dots' rims were 1px wide and vanished at
+  phone density; they are 1dp now. Two explanations that ran
+  to three lines inside their cards (Panels, the Expansion
+  closing note) were shortened to say the same in two.
 - 1.9.28: the full set of missing steps Oscar approved, 18 new
   steps taking the catalogue from 34 to 52. Lines and sentences
   become units: cursor to the start or end of the line, select
