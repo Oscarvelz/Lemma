@@ -252,8 +252,15 @@ class ExpansionService : AccessibilityService() {
             hidePreview(); return
         }
         val node = eventEditNode(event) ?: focusedEditNode(pkg) ?: run {
-            if (isTextEvent(event)) noteProbe(pkg, event, null, -1)
-            hidePreview(); return
+            // Only a text event that finds no field means the field
+            // is gone and the preview with it (1.9.14). A focus or
+            // click echo that resolves no node says nothing about
+            // the field the preview serves, and no longer kills it.
+            if (isTextEvent(event)) {
+                noteProbe(pkg, event, null, -1)
+                hidePreview()
+            }
+            return
         }
         // Password fields are out of bounds unless the user opts in: there
         // is nothing to gain by expanding text where a password is typed.
@@ -1133,7 +1140,7 @@ class ExpansionService : AccessibilityService() {
             lp.x = b.left.coerceAtLeast(0)
             val h = if (viewHeight > 0) viewHeight else Ui.dp(this, 84)
             lp.y = if (b.bottom <= screenH / 2) b.bottom + Ui.dp(this, 8)
-                   else (b.top - h - Ui.dp(this, 8)).coerceAtLeast(Ui.dp(this, 8))
+                   else (b.top - h - Ui.dp(this, 12)).coerceAtLeast(Ui.dp(this, 8))
             return lp
         }
         when (position) {
@@ -1190,8 +1197,20 @@ class ExpansionService : AccessibilityService() {
         }
     }
 
+    private var previewForId: Long = -1
+
     private fun showPreview(p: Phrase) {
+        // A preview already standing for this very phrase is not
+        // rebuilt (1.9.14): rebuilding on every echo of the same
+        // word churned the card and restarted its clock, and the
+        // card is a door to be tapped, not a hint to be glimpsed.
+        // It stands while its word stands; only the backstop moves.
+        if (previewView != null && previewForId == p.id) {
+            schedulePreviewBackstop()
+            return
+        }
         hidePreview()
+        previewForId = p.id
         val lay = card()
         val label = when (p.kind) {
             1 -> "${p.shortcut}  ·  list · ${bookListCounts[p.id] ?: db.listItems(p.id).size}"
@@ -1219,9 +1238,36 @@ class ExpansionService : AccessibilityService() {
             }
         }
         lay.addView(tv)
+        // The card names its own door (1.9.14): Oscar, watching it
+        // come and go, could not tell what it was or what it did.
+        // One short muted line says what the tap does for this kind.
+        val hint = row(
+            when (p.kind) {
+                1 -> "Tap to choose"
+                2 -> "Tap to run"
+                else -> "Tap to insert"
+            }, 11f
+        )
+        hint.setTextColor(Ui.MUTED)
+        lay.addView(hint)
         if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
         previewView = lay
-        schedulePreviewHide()
+        schedulePreviewBackstop()
+    }
+
+    // The preview's only clock is a backstop (1.9.14): thirty
+    // seconds, so a forgotten card never becomes furniture. Its
+    // real life is its word: while the word stands at the cursor
+    // the card stands, and the word changing, the field changing
+    // or a tap takes it down. Until now it lived on the preview
+    // seconds meant for a glance, and died before it could be read,
+    // let alone tapped (Oscar: "lasts 1 second or less and then
+    // vanish. I don't know what it does or what it is").
+    private fun schedulePreviewBackstop() {
+        hidePreviewRunnable?.let { handler.removeCallbacks(it) }
+        val r = Runnable { hidePreview() }
+        hidePreviewRunnable = r
+        handler.postDelayed(r, 30_000)
     }
 
     private var chipHideRunnable: Runnable? = null
@@ -1648,10 +1694,13 @@ class ExpansionService : AccessibilityService() {
     }
 
     private fun hidePreview() {
+        hidePreviewRunnable?.let { handler.removeCallbacks(it) }
+        hidePreviewRunnable = null
         chipHideRunnable?.let { handler.removeCallbacks(it) }
         chipHideRunnable = null
         previewView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
         previewView = null
+        previewForId = -1
         chipWord = null
         chipCount = 0
     }

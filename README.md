@@ -20,6 +20,19 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.14: the preview stands while its word stands. Oscar's
+  photo showed 1.9.13's placement working and the deeper defect
+  untouched: the card still lived a second or less and vanished,
+  and he could not tell what it was or what it did. It lived on
+  the preview-seconds timer meant for a glance, rebuilt on every
+  echo of the same word, and any focus or click event that
+  resolved no node killed it on the spot. Now: a preview already
+  standing for the same phrase is not rebuilt, its only clock is
+  a thirty-second backstop against becoming furniture, node-less
+  non-text events leave it alone, hidePreview cancels its own
+  pending timers, and the card carries one short muted line
+  naming its door: Tap to insert, Tap to choose, Tap to run. A
+  door that will not stay open is not a door.
 - 1.9.13: the preview takes the free side of the screen. Oscar
   confirmed the undo cured ("It worked muse! I could undo the
   order") and photographed the remaining eyesore: the expansion
