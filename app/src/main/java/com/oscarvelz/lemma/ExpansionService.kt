@@ -232,7 +232,16 @@ class ExpansionService : AccessibilityService() {
         // The world moved: a panel opened over one app is a stranger in
         // another, and its captured offsets belong to a field that is no
         // longer in front. Panels die when the window changes under them.
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != curPkg) {
+        // But the keyboard and the system bar are furniture of the app in
+        // front, not a change of app (1.9.15): the keyboard's window state
+        // churns as its suggestion strip settles after every word, and
+        // treating that churn as a world change killed the preview within
+        // a second of its appearing, in every app, however long its own
+        // clock said it should stand (Oscar, 2026-12-21: "desaparece
+        // inmediatamente igual", with 1.9.14's thirty seconds in place).
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != curPkg &&
+            !isFurniturePkg(pkg)
+        ) {
             hidePanel(); hidePreview()
         }
         // The probe stands in front of every gate (1.9.7): a text event
@@ -346,6 +355,20 @@ class ExpansionService : AccessibilityService() {
     private fun isTextEvent(e: AccessibilityEvent): Boolean =
         e.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
             e.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
+
+    /** Packages whose windows belong to the current app's furniture:
+     *  the system bar and the keyboard on duty. Their window-state
+     *  events say nothing about which app is in front. */
+    private fun isFurniturePkg(pkg: String): Boolean {
+        if (pkg == "com.android.systemui") return true
+        val flat = try {
+            android.provider.Settings.Secure.getString(
+                contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+            )
+        } catch (_: Exception) { null }
+        val ime = flat?.substringBefore('/')?.takeIf { it.isNotEmpty() }
+        return pkg == ime
+    }
 
     /**
      * The field the event itself names. A floating bubble or a second
@@ -1250,7 +1273,12 @@ class ExpansionService : AccessibilityService() {
         )
         hint.setTextColor(Ui.MUTED)
         lay.addView(hint)
-        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
+        // A fixed width, the same width the height was measured at
+        // (1.9.15): with a wrap-content window the card could render
+        // narrower than the measure, wrap the phrase into one more
+        // line than the height allowed for, and grow down onto the
+        // field it was lifted clear of (Oscar: "montado en el campo").
+        if (!addOverlay(lay, overlayParams(panelWidth(), false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
         previewView = lay
         schedulePreviewBackstop()
     }

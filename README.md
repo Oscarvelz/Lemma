@@ -20,6 +20,20 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.15: the keyboard is furniture, not a world change. Oscar,
+  on 1.9.14: the preview still vanished at once, and still rode
+  the field's top edge. Two causes, both outside the preview's
+  own life: the engine treated every window-state event from a
+  package other than the field's app as an app change, and the
+  keyboard fires exactly those events as its suggestion strip
+  settles after a word, so the preview died within a second in
+  every app whatever its clock said; and the preview window
+  wrapped its content, so it could render narrower than the
+  width its height was measured at, wrap one line more, and
+  grow down onto the field. Window-state events from the
+  keyboard on duty or the system bar no longer count as a world
+  change (a real app change still takes the panels down), and
+  the preview window takes the fixed width it was measured at.
 - 1.9.14: the preview stands while its word stands. Oscar's
   photo showed 1.9.13's placement working and the deeper defect
   untouched: the card still lived a second or less and vanished,
