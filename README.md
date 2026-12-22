@@ -20,6 +20,21 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.12: the echo had more than one voice, and the chip learns
+  manners. Oscar, testing 1.9.11: delete still brought the
+  expansion back, and he asked whether a setting protects it.
+  None does; the undo fired and its restore echoed twice, the
+  text change and the selection settling on the same text, and
+  the 1.9.11 guard swallowed only the first. The single swallow
+  is now a suppression window: while the restored package's
+  field still holds exactly the restored text (up to 1500 ms),
+  every event from it is the echo and none is matched or
+  recorded. The suggestion chip, photographed flashing over his
+  keyboard for a pasted link fragment ("6 shortcuts for
+  "QmJt8qZr3tyLG8sh6"", a 17-letter token matched by
+  subsequence), now only speaks for stems of 2 to 10 letters,
+  and stands on its own eight-second dwell instead of the
+  preview's timer, so the tap it exists for can actually land.
 - 1.9.11: the undo was undoing itself. Oscar: delete after an
   expansion made the text flicker and come back, everything
   intact. The mechanism was in the house: the undo restores the

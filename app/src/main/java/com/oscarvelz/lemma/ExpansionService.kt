@@ -54,12 +54,19 @@ class ExpansionService : AccessibilityService() {
     private var pendingTyped: String = ""
     private var lastUndo: UndoState? = null
 
-    // The undo's own echo (1.9.11): restoring the before-text puts the
-    // shortcut and its trigger back in the field, and the text-changed
-    // event that restore generates would match them and expand again
-    // on the spot: the text flickered and returned, leaving everything
-    // intact (Oscar, 2026-12-21). The restore's fingerprint (its exact
-    // text, briefly) is swallowed once by the matcher.
+    // The undo's own echo (1.9.11, widened 1.9.12): restoring the
+    // before-text puts the shortcut and its trigger back in the
+    // field, and the events that restore generates would match them
+    // and expand again on the spot: the text flickered and returned,
+    // leaving everything intact (Oscar, 2026-12-21). One swallowed
+    // event was not enough: a restore echoes more than once (the
+    // text change, then the selection settling on the same text),
+    // and the second echo re-expanded. So the restore leaves a
+    // suppression window instead: while that package's field still
+    // holds exactly the restored text, the matcher treats every
+    // event from it as the echo, however many arrive. The window
+    // ends when the field's text moves on or 1500 ms pass.
+    private var echoPkg: String? = null
     private var echoText: String? = null
     private var echoUntil: Long = 0
 
@@ -483,6 +490,15 @@ class ExpansionService : AccessibilityService() {
 
     private fun handleTextChange(node: AccessibilityNodeInfo, text: String, sel: Int, pkg: String) {
         if (sel < 0) return
+        // Inside the undo's suppression window, an event from the
+        // restored field holding the restored text is the restore's
+        // own echo, not typing: it is not matched and not recorded.
+        if (echoText != null) {
+            if (pkg == echoPkg && text == echoText &&
+                System.currentTimeMillis() < echoUntil
+            ) return
+            if (pkg == echoPkg) { echoText = null; echoPkg = null }
+        }
         // The match-check record: what the matcher saw at this cursor,
         // kept unthrottled for any word of two or more letters, so a
         // field where nothing expands names its own failing gate.
@@ -507,13 +523,6 @@ class ExpansionService : AccessibilityService() {
                 rec.put("g", gate)
                 probeMerge(pkg, rec)
             }
-        }
-        // The undo's own echo is not a typing story: the restore put
-        // this exact text here, and matching it would undo the undo.
-        if (echoText != null) {
-            val isEcho = text == echoText && System.currentTimeMillis() < echoUntil
-            echoText = null
-            if (isEcho) return
         }
         // Was a trigger just typed after a word?
         if (sel >= 2 && text[sel - 1] in TRIGGERS) {
@@ -566,12 +575,17 @@ class ExpansionService : AccessibilityService() {
             return
         }
         pending = null
-        if (prefs.suggestionsEnabled && word.length >= 2) {
+        if (prefs.suggestionsEnabled && word.length in 2..10) {
             val s = suggestions(word, prefs.suggestionMax)
             // A count worth interrupting for is two or more near
             // shortcuts. One near shortcut is reached faster by typing
             // its next letter, and a chip that announces "1" on every
-            // other keystroke is noise, in Oscar's verdict.
+            // other keystroke is noise, in Oscar's verdict. The length
+            // cap (1.9.12) is the same verdict one step further: a
+            // token longer than any shortcut anyone types toward, a
+            // pasted link fragment of 17 letters, "matched" six
+            // shortcuts by subsequence and announced them over the
+            // keyboard. A stem is short or it is not a stem.
             if (s.size >= 2) { showSuggestionChip(s, word); return }
         }
         hidePreview()
@@ -938,7 +952,8 @@ class ExpansionService : AccessibilityService() {
             prefs.probeUndo = "fired"
             val r = org.json.JSONObject(); r.put("u", "fired"); probeMerge(u.pkg, r)
             lastUndo = null
-            echoText = u.beforeText; echoUntil = System.currentTimeMillis() + 800
+            echoPkg = u.pkg; echoText = u.beforeText
+            echoUntil = System.currentTimeMillis() + 1500
             setText(node, u.beforeText, u.beforeSel)
             return true
         }
@@ -1188,6 +1203,20 @@ class ExpansionService : AccessibilityService() {
         schedulePreviewHide()
     }
 
+    private var chipHideRunnable: Runnable? = null
+
+    // The chip is a door, not a preview: it exists to be tapped, so
+    // it does not live on the preview's few seconds (1.9.12). It
+    // stands for a full eight seconds while its word stands, and
+    // the word changing, the field changing or a tap takes it down
+    // through hidePreview like everything else.
+    private fun scheduleChipHide() {
+        chipHideRunnable?.let { handler.removeCallbacks(it) }
+        val r = Runnable { hidePreview() }
+        chipHideRunnable = r
+        handler.postDelayed(r, 8_000)
+    }
+
     /**
      * After a successful insertion, the preview slot does not vanish: for
      * the preview window it offers the undo where the eye already is.
@@ -1225,7 +1254,8 @@ class ExpansionService : AccessibilityService() {
         val nodePkg = node.packageName?.toString() ?: ""
         if (nodePkg != u.pkg) return
         if (node.text?.toString() != u.afterText) { lastUndo = null; return }
-        echoText = u.beforeText; echoUntil = System.currentTimeMillis() + 800
+        echoPkg = u.pkg; echoText = u.beforeText
+        echoUntil = System.currentTimeMillis() + 1500
         if (setText(node, u.beforeText, u.beforeSel)) lastUndo = null
     }
 
@@ -1254,7 +1284,7 @@ class ExpansionService : AccessibilityService() {
         lay.addView(tv)
         if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true))) return
         previewView = lay
-        schedulePreviewHide()
+        scheduleChipHide()
     }
 
     private fun schedulePreviewHide() {
@@ -1597,6 +1627,8 @@ class ExpansionService : AccessibilityService() {
     }
 
     private fun hidePreview() {
+        chipHideRunnable?.let { handler.removeCallbacks(it) }
+        chipHideRunnable = null
         previewView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
         previewView = null
         chipWord = null
