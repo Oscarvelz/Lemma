@@ -21,7 +21,7 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
 - 1.9.28: the full set of missing steps Oscar approved, 18 new
-  steps taking the catalogue from 33 to 51. Lines and sentences
+  steps taking the catalogue from 34 to 52. Lines and sentences
   become units: cursor to the start or end of the line, select
   the line, select the sentence (a dot between digits is not a
   boundary), delete the line with one of its newlines so no
