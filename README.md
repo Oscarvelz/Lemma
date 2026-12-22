@@ -20,6 +20,21 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.18: the card is pinned to its word, and no timer kills
+  it. Oscar's order, after 1.9.17: solve it once and for all,
+  help this card stay on my screen. The root defect outlived
+  five cures because the card's life was re-judged on every
+  event against the cursor's exact word, and chat fields emit
+  many readings per keystroke — composing settlements, selection
+  echoes, re-renders — any one of which could disagree for a
+  breath and end the card. Now the preview is pinned to its
+  birth span: the package, the typed word and its place in the
+  field text. While that word still stands at that place as its
+  own word, no reading about the cursor can take the card down;
+  it dies only when the word itself is edited away, when a
+  trigger expands it, when it is tapped, or when a real app
+  change takes the front. The thirty-second backstop is gone:
+  there is no clock on the card at all.
 - 1.9.17: the whole card is the door, and a flicker is given a
   log. The confession's first reading acquitted the lifetime:
   shown "Wb" 22:34:48, hidden 22:34:56, cause "lemma's own

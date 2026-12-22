@@ -587,7 +587,14 @@ class ExpansionService : AccessibilityService() {
         }
         // No trigger: instant expansion, or a preview waiting for a tap.
         val (word, start) = wordBefore(text, sel)
-        if (word.isEmpty()) { graceHide("the word left the cursor"); pending = null; return }
+        if (word.isEmpty()) {
+            // A reading that finds no word at the cursor disagrees
+            // about the cursor, not necessarily about the word: if
+            // the standing card's word still stands at its birth
+            // place, the card stays and this reading passes.
+            if (pvSpanHolds(text, pkg)) return
+            graceHide("the word left the cursor"); pending = null; return
+        }
         val p = findShortcut(word)
         if (p != null) {
             prefs.probeStage = "match: ${p.shortcut}"
@@ -622,6 +629,10 @@ class ExpansionService : AccessibilityService() {
             // keyboard. A stem is short or it is not a stem.
             if (s.size >= 2) { showSuggestionChip(s, word); return }
         }
+        // The same span rule at the other tail: a reading whose
+        // cursor word is something else does not kill a card whose
+        // own word still stands untouched at its birth place.
+        if (pvSpanHolds(text, pkg)) return
         graceHide("word is no shortcut: $word")
     }
 
@@ -1226,17 +1237,37 @@ class ExpansionService : AccessibilityService() {
 
     private var previewForId: Long = -1
 
+    // The standing preview's birth span (1.9.18): the package, the
+    // typed word and where in the field text it was born. The card
+    // is pinned to this span, not to the cursor: chat fields emit
+    // many readings per keystroke (composing settlements, selection
+    // echoes, re-renders), and any single reading that disagreed
+    // about the cursor killed the card however long its own clock
+    // said it should stand. While the word still stands at its
+    // birth place, as its own word, the card stands. It dies when
+    // the word itself is edited away, when a trigger expands it,
+    // when it is tapped, or when a real app change takes the front.
+    // No timer kills it: Oscar's order is that it stays.
+    private var pvPkg: String? = null
+    private var pvWord: String = ""
+    private var pvStart: Int = -1
+
+    private fun pvSpanHolds(text: String, pkg: String): Boolean {
+        if (pvWord.isEmpty() || pvStart < 0 || pvPkg != pkg) return false
+        if (text.length < pvStart + pvWord.length) return false
+        if (!text.regionMatches(pvStart, pvWord, 0, pvWord.length)) return false
+        val after = pvStart + pvWord.length
+        if (after < text.length && (text[after].isLetterOrDigit() || text[after] == '_')) return false
+        return true
+    }
+
     private fun showPreview(p: Phrase) {
         cancelGrace()
         // A preview already standing for this very phrase is not
         // rebuilt (1.9.14): rebuilding on every echo of the same
         // word churned the card and restarted its clock, and the
         // card is a door to be tapped, not a hint to be glimpsed.
-        // It stands while its word stands; only the backstop moves.
-        if (previewView != null && previewForId == p.id) {
-            schedulePreviewBackstop()
-            return
-        }
+        if (previewView != null && previewForId == p.id) return
         pvMark = "another word took the slot"
         hidePreview()
         previewForId = p.id
@@ -1258,15 +1289,27 @@ class ExpansionService : AccessibilityService() {
             val text = node.text?.toString() ?: run { notePvHide("tap: no field found"); return@OnClickListener }
             val sel = node.textSelectionStart.coerceIn(0, text.length)
             val (word, start) = wordBefore(text, sel)
-            if (word.isEmpty() || !word.equals(p.shortcut, ignoreCase = true)) {
+            // The tap has two doors (1.9.18): the word at the cursor,
+            // as always, or the card's own birth span. The card is
+            // pinned to its span and can stand while the cursor is
+            // elsewhere in the field; a tap that only believed the
+            // cursor would find its word moved and do nothing, and
+            // the standing card would be a picture, not a door.
+            val atCursor = word.isNotEmpty() && word.equals(p.shortcut, ignoreCase = true)
+            val atSpan = !atCursor && pvSpanHolds(text, pkg) &&
+                pvWord.equals(p.shortcut, ignoreCase = true)
+            if (!atCursor && !atSpan) {
                 notePvHide("tap: the word had moved")
                 return@OnClickListener
             }
+            val tWord = if (atCursor) word else pvWord
+            val tStart = if (atCursor) start else pvStart
+            val tSel = if (atCursor) sel else pvStart + pvWord.length
             when (p.kind) {
-                1 -> showChooser(p, node, start, sel, pkg)
-                2 -> runAction(node, p, start, sel, start + word.length, pkg)
-                3 -> expandImage(node, p, start, sel, pkg)
-                else -> expand(node, p, word, start, sel, null, pkg, text)
+                1 -> showChooser(p, node, tStart, tSel, pkg)
+                2 -> runAction(node, p, tStart, tSel, tStart + tWord.length, pkg)
+                3 -> expandImage(node, p, tStart, tSel, pkg)
+                else -> expand(node, p, tWord, tStart, tSel, null, pkg, text)
             }
         }
         // The whole card is the door, not just its text line
@@ -1299,22 +1342,14 @@ class ExpansionService : AccessibilityService() {
         prefs.probePvShowWord = p.shortcut
         prefs.probePvShowAt = System.currentTimeMillis()
         pvLog("shown “${p.shortcut}”")
-        schedulePreviewBackstop()
-    }
-
-    // The preview's only clock is a backstop (1.9.14): thirty
-    // seconds, so a forgotten card never becomes furniture. Its
-    // real life is its word: while the word stands at the cursor
-    // the card stands, and the word changing, the field changing
-    // or a tap takes it down. Until now it lived on the preview
-    // seconds meant for a glance, and died before it could be read,
-    // let alone tapped (Oscar: "lasts 1 second or less and then
-    // vanish. I don't know what it does or what it is").
-    private fun schedulePreviewBackstop() {
-        hidePreviewRunnable?.let { handler.removeCallbacks(it) }
-        val r = Runnable { pvMark = "thirty seconds passed"; hidePreview() }
-        hidePreviewRunnable = r
-        handler.postDelayed(r, 30_000)
+        // Pin the card to its birth span (1.9.18): the word the
+        // matcher just read, at the place it read it. There is no
+        // timer anymore: the thirty-second backstop of 1.9.14 is
+        // gone, by Oscar's standing order that the card stays.
+        val (bw, bs) = wordBefore(curText, curSel)
+        pvPkg = curPkg
+        pvWord = if (bw.isNotEmpty()) bw else p.shortcut
+        pvStart = bs
     }
 
     private var chipHideRunnable: Runnable? = null
@@ -1798,6 +1833,7 @@ class ExpansionService : AccessibilityService() {
         previewView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
         previewView = null
         previewForId = -1
+        pvPkg = null; pvWord = ""; pvStart = -1
         chipWord = null
         chipCount = 0
         if (wasStanding) notePvHide(pvMark ?: "unmarked")
