@@ -254,6 +254,25 @@ class ExpansionService : AccessibilityService() {
         // every status screen stayed green. It is coerced once, here, and
         // only the coerced value travels downstream.
         var sel = node.textSelectionStart.coerceIn(0, text.length)
+        if (isTextEvent(event) && (node.textSelectionStart < 0 || node.textSelectionStart > text.length)) {
+            // A field can report its text faithfully and its cursor not
+            // at all (selection -1): Beeper's editor does exactly this,
+            // and the coerced 0 left the matcher staring at the start of
+            // the field forever, so no word ever formed there while the
+            // same engine expanded everywhere else (Oscar's probe
+            // photos, 2026-12-21: Beeper events arrive, text reads, and
+            // no match record for Beeper exists). The event itself
+            // knows where the cursor stands: a text change ends where
+            // its added text ends, a selection change starts at
+            // fromIndex.
+            sel = when (event.eventType) {
+                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ->
+                    (event.fromIndex + event.addedCount).coerceIn(0, text.length)
+                AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ->
+                    event.fromIndex.coerceIn(0, text.length)
+                else -> sel
+            }
+        }
         if (text.isEmpty() && isTextEvent(event)) {
             // A field that cannot speak for itself: inside Beeper's
             // bubble the node reports no text at all, and every reader
@@ -273,6 +292,17 @@ class ExpansionService : AccessibilityService() {
         }
         if (isTextEvent(event)) noteProbe(pkg, event, node, text.length)
         curPkg = pkg; curText = text; curSel = sel
+        if (isTextEvent(event)) {
+            // The handler diary, per package: what kind of event this
+            // was and where the cursor stood when the matcher got its
+            // chance. Written before the undo and the matcher run, so
+            // even an event that never reaches the matcher leaves its
+            // numbers behind.
+            val diary = org.json.JSONObject()
+            diary.put("k", if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) "text" else "selection")
+            diary.put("s", sel); diary.put("l", text.length)
+            probeMerge(pkg, diary)
+        }
 
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
             if (tryUndo(node, text, sel, pkg)) return
@@ -311,6 +341,36 @@ class ExpansionService : AccessibilityService() {
         AccessibilityEvent.TYPE_VIEW_FOCUSED -> "focused"
         AccessibilityEvent.TYPE_WINDOWS_CHANGED -> "windows changed"
         else -> "type $t"
+    }
+
+    /**
+     * Merge fields into one package's probe entry (1.9.10): the diary
+     * (event kind, cursor, text length), the match record (word and
+     * gates) and the undo record each write only their own fields, so
+     * no writer erases another's evidence. At most eight packages are
+     * kept; the oldest reading is dropped.
+     */
+    private fun probeMerge(pkg: String, fields: org.json.JSONObject) {
+        try {
+            val map = if (prefs.probeWordsJson.isEmpty()) org.json.JSONObject()
+                else org.json.JSONObject(prefs.probeWordsJson)
+            val rec = map.optJSONObject(pkg) ?: org.json.JSONObject()
+            val keys = fields.keys()
+            while (keys.hasNext()) { val k = keys.next(); rec.put(k, fields.get(k)) }
+            rec.put("at", System.currentTimeMillis())
+            map.put(pkg, rec)
+            if (map.length() > 8) {
+                var oldestKey: String? = null; var oldestAt = Long.MAX_VALUE
+                val ks = map.keys()
+                while (ks.hasNext()) {
+                    val k = ks.next()
+                    val a = map.optJSONObject(k)?.optLong("at", 0) ?: 0
+                    if (a < oldestAt) { oldestAt = a; oldestKey = k }
+                }
+                if (oldestKey != null) map.remove(oldestKey)
+            }
+            prefs.probeWordsJson = map.toString()
+        } catch (_: Exception) { }
     }
 
     /** The probe's handler-level write, throttled to one per second. */
@@ -431,27 +491,12 @@ class ExpansionService : AccessibilityService() {
                 prefs.probeWordTrigger = trig
                 prefs.probeWordGate = gate
                 prefs.probeWordAt = now
-                // The same record, kept per package (1.9.9).
-                try {
-                    val map = if (prefs.probeWordsJson.isEmpty()) org.json.JSONObject()
-                        else org.json.JSONObject(prefs.probeWordsJson)
-                    val rec = org.json.JSONObject()
-                    rec.put("w", w); rec.put("f", found != null); rec.put("t", trig)
-                    rec.put("g", gate); rec.put("at", now)
-                    map.put(pkg, rec)
-                    // At most eight packages: drop the oldest readings.
-                    if (map.length() > 8) {
-                        var oldestKey: String? = null; var oldestAt = Long.MAX_VALUE
-                        val keys = map.keys()
-                        while (keys.hasNext()) {
-                            val k = keys.next()
-                            val a = map.optJSONObject(k)?.optLong("at", 0) ?: 0
-                            if (a < oldestAt) { oldestAt = a; oldestKey = k }
-                        }
-                        if (oldestKey != null) map.remove(oldestKey)
-                    }
-                    prefs.probeWordsJson = map.toString()
-                } catch (_: Exception) { }
+                // The same record, kept per package (1.9.9), merged
+                // with the diary and undo fields (1.9.10).
+                val rec = org.json.JSONObject()
+                rec.put("w", w); rec.put("f", found != null); rec.put("t", trig)
+                rec.put("g", gate)
+                probeMerge(pkg, rec)
             }
         }
         // Was a trigger just typed after a word?
@@ -861,8 +906,8 @@ class ExpansionService : AccessibilityService() {
         // Actions never undo from a keystroke guess (see UndoState).
         if (!u.autoUndo) return false
         // Another app's field is never this expansion's field.
-        if (pkg != u.pkg) { prefs.probeUndo = "lost: another app"; lastUndo = null; return false }
-        if (System.currentTimeMillis() - u.at > 10_000) { prefs.probeUndo = "lost: too late"; lastUndo = null; return false }
+        if (pkg != u.pkg) { prefs.probeUndo = "lost: another app"; val r = org.json.JSONObject(); r.put("u", "lost: another app"); probeMerge(u.pkg, r); lastUndo = null; return false }
+        if (System.currentTimeMillis() - u.at > 10_000) { prefs.probeUndo = "lost: too late"; val r = org.json.JSONObject(); r.put("u", "lost: too late"); probeMerge(u.pkg, r); lastUndo = null; return false }
         // The one true undo backspace, proven three ways: same field's
         // text, the cursor exactly one step behind where the expansion
         // left it, and the text missing exactly the character that stood
@@ -875,12 +920,14 @@ class ExpansionService : AccessibilityService() {
             text == u.afterText.removeRange(a - 1, a)
         ) {
             prefs.probeUndo = "fired"
+            val r = org.json.JSONObject(); r.put("u", "fired"); probeMerge(u.pkg, r)
             lastUndo = null
             setText(node, u.beforeText, u.beforeSel)
             return true
         }
         if (text != u.afterText) {
             prefs.probeUndo = "lost: the field text changed"
+            val r = org.json.JSONObject(); r.put("u", "lost: the field text changed"); probeMerge(u.pkg, r)
             lastUndo = null
         }
         return false
@@ -1135,6 +1182,8 @@ class ExpansionService : AccessibilityService() {
         // Every arming path passes through here: the undo record's
         // "armed" is written once, at the one door they all share.
         prefs.probeUndo = "armed"
+        val armedRec = org.json.JSONObject(); armedRec.put("u", "armed")
+        probeMerge(lastUndo!!.pkg, armedRec)
         if (!prefs.previewEnabled) return
         hidePreview()
         val lay = card()

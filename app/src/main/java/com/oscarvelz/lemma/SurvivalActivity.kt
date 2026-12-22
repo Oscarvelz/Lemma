@@ -162,10 +162,21 @@ class SurvivalActivity : Activity() {
                     rows.sortByDescending { it.third }
                     for ((pkgName, rec, _) in rows.take(4)) {
                         val gate = rec.optString("g", "")
-                        val value = "word \u201C${rec.optString("w", "")}\u201D" +
-                            " \u00B7 shortcut ${if (rec.optBoolean("f")) "yes" else "no"}" +
-                            " \u00B7 trigger ${if (rec.optBoolean("t")) "yes" else "no"}" +
-                            if (gate.isNotEmpty()) " \u00B7 gate $gate" else ""
+                        val word = rec.optString("w", "")
+                        var value = if (word.isNotEmpty()) {
+                            "word \u201C$word\u201D" +
+                                " \u00B7 shortcut ${if (rec.optBoolean("f")) "yes" else "no"}" +
+                                " \u00B7 trigger ${if (rec.optBoolean("t")) "yes" else "no"}" +
+                                if (gate.isNotEmpty()) " \u00B7 gate $gate" else ""
+                        } else {
+                            // No word ever formed in this app: the
+                            // diary alone speaks (event kind, cursor,
+                            // text length at the handler).
+                            "${rec.optString("k", "text")} event \u00B7 cursor ${rec.optInt("s", -1)}" +
+                                " \u00B7 text ${rec.optInt("l", 0)} \u00B7 no word reached"
+                        }
+                        val undo = rec.optString("u", "")
+                        if (undo.isNotEmpty()) value += " \u00B7 undo $undo"
                         figure(c4, appLabel(pkgName), value)
                     }
                 } catch (_: Exception) { }

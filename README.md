@@ -20,6 +20,22 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.10: the cursor the node would not name. Oscar's two probe
+  photos (2026-12-21, 19:54 and 20:01) cornered the Beeper failure
+  by elimination: Beeper's events arrive, its text reads in full
+  (10 of 10), its field is a normal editable EditText, and yet no
+  match record for Beeper has ever been written, while Muse's
+  records show words forming, triggers seen, gates open. The one
+  number left standing between the reading and the matcher was the
+  cursor: the handler trusted node.textSelectionStart, coerced
+  from -1 to 0 for a field that reports no selection, so the
+  matcher stared at position 0 forever and no word ever formed.
+  When the node's selection is out of range, the cursor is now
+  derived from the event itself (fromIndex + addedCount for a text
+  change, fromIndex for a selection change). The per-package entry
+  also gains a handler diary (event kind, cursor used, text
+  length) and its own undo record, merged field by field so no
+  writer erases another's evidence.
 - 1.9.9: the match-check record is kept per package. Oscar's
   1.9.8 photo showed why the flat record failed him: its last word
   was "Nothing", written by the Muse app, because the words he
