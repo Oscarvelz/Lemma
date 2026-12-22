@@ -103,31 +103,11 @@ class MainActivity : Activity() {
         outer.addView(barBox)
         setContentView(outer)
 
-        // A fast sideways swipe travels between shelves, in a loop
-        // (Oscar's order, 2026-12-22): left for the next shelf,
-        // right for the previous, and the ends wrap. The detector
-        // only reports; it never eats a touch, so scrolling, taps
-        // and holds keep their own behaviour.
-        val swiper = android.view.GestureDetector(
-            this,
-            object : android.view.GestureDetector.SimpleOnGestureListener() {
-                override fun onFling(
-                    e1: android.view.MotionEvent?, e2: android.view.MotionEvent,
-                    velocityX: Float, velocityY: Float
-                ): Boolean {
-                    if (kotlin.math.abs(velocityX) < kotlin.math.abs(velocityY) * 1.2f) return false
-                    if (kotlin.math.abs(velocityX) < 700f) return false
-                    if (velocityX < 0) goToTab(tab + 1, 1) else goToTab(tab - 1, -1)
-                    return false
-                }
-            }
-        )
-        val swipeListener = android.view.View.OnTouchListener { _, ev ->
-            try { swiper.onTouchEvent(ev) } catch (_: Exception) {}
-            false
-        }
-        scroll.setOnTouchListener(swipeListener)
-        barBox.setOnTouchListener(swipeListener)
+        // The shelves are reached by their tabs alone. A sideways
+        // swipe that travelled between them in a loop shipped in
+        // 1.9.30 and was removed in 1.9.32 by Oscar's word the same
+        // morning: "I don't need it." The tap keeps its short
+        // settle-in; no gesture travels.
 
         // Header: the medallion, the name, and one status line. It is
         // rendered by renderHeader() and re-rendered on every resume, so
@@ -169,6 +149,11 @@ class MainActivity : Activity() {
         filterBox = LinearLayout(this)
         filterBox?.orientation = LinearLayout.VERTICAL
         searchCard.addView(filterBox)
+
+        // The premium divider closes the controls and opens the
+        // list (Oscar's mark on his photo, 2026-12-22): the accent
+        // at 45%, fading at both ends (wrap law rule 16).
+        Ui.premiumDivider(searchCard)
 
         listBox = LinearLayout(this)
         listBox.orientation = LinearLayout.VERTICAL
@@ -839,15 +824,18 @@ class MainActivity : Activity() {
             else -> "$cf · ${counts[cf] ?: 0}"
         }
         // The filter row wears its own dress (Oscar, 2026-12-22):
-        // a solid accent tint with its border and a tag at the
-        // left, so it never reads as a twin of the search field
-        // above it. A plain navRow here was one more flat slab.
+        // a tag at the left and the accent in its border and its
+        // chevron, so it never reads as a twin of the search field
+        // above it. Its ground is the common row ground: the solid
+        // accent tint it wore first stood out too much, by his word
+        // the same morning; the design stayed, only the ground
+        // quieted.
         val host = Ui.rowCard(box)
         host.orientation = LinearLayout.HORIZONTAL
         host.gravity = android.view.Gravity.CENTER_VERTICAL
         host.minimumHeight = Ui.dp(this, 52)
         val bg = android.graphics.drawable.GradientDrawable()
-        bg.setColor(Ui.mix(Ui.GOLD, Ui.SUNKEN, 0.22f))
+        bg.setColor(Ui.SUNKEN)
         bg.cornerRadius = Ui.dp(this, 12).toFloat()
         bg.setStroke(Ui.dp(this, 1), Ui.borderOf(Ui.GOLD))
         host.background = bg

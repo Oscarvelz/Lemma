@@ -20,6 +20,17 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.32: three orders from Oscar's morning photos (carrying
+  1.9.31). (1) The looping swipe between the shelves is gone:
+  it shipped in 1.9.30 and he removed it the same morning, "I
+  don't need it"; the tabs alone travel now, and a tap keeps
+  its short settle-in. (2) A premium divider closes the filter
+  and opens the list inside the library card: the accent at
+  45% through its middle, fading at both ends (wrap law rule
+  16, Ui.premiumDivider). (3) The filter row's ground quieted
+  to the common row color: its solid accent tint stood out too
+  much; the design stayed whole, the gold tag, border and
+  chevron included, only the ground changed.
 - 1.9.31: the Settings explanations breathe. Oscar's photos
   showed them still glued to the piece below: they were plain
   text with no margin of their own, and a row card brings no top

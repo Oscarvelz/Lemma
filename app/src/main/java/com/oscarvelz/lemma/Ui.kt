@@ -264,6 +264,25 @@ object Ui {
         return lay
     }
 
+    /** The premium divider (wrap law rule 16): a hairline that
+     *  carries the accent at 45% through its middle and fades to
+     *  nothing at both ends. A plain straight line is class 26. */
+    fun premiumDivider(parent: ViewGroup) {
+        val v = View(parent.context)
+        val c = borderOf(GOLD)
+        val g = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0, c, c, 0)
+        )
+        v.background = g
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(parent.context, 1)
+        )
+        lp.topMargin = dp(parent.context, 2)
+        lp.bottomMargin = dp(parent.context, 10)
+        parent.addView(v, lp)
+    }
+
     /** A row of its own inside a card: sunken, bordered, nothing loose. */
     fun rowCard(parent: ViewGroup): LinearLayout {
         val lay = LinearLayout(parent.context)
