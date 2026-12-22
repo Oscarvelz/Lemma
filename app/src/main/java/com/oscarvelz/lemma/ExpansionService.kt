@@ -684,7 +684,7 @@ class ExpansionService : AccessibilityService() {
 
         if (tryReplace(node, pkg, newText, newSel, start, end, insertion)) {
             prefs.probeStage = "expanded"
-            noteSuccess(pkg, p.id); showUndoChip(); return
+            noteSuccess(pkg, p.id); noteUndoArmed(); return
         }
         prefs.probeStage = "write failed"
         prefs.noteFailure(pkg)
@@ -852,7 +852,7 @@ class ExpansionService : AccessibilityService() {
             else null
             prefs.probeStage = "action ran"
             noteSuccess(pkg, p.id)
-            showUndoChip()
+            noteUndoArmed()
         } else {
             prefs.probeStage = "action failed"
             prefs.noteFailure(pkg)
@@ -888,7 +888,7 @@ class ExpansionService : AccessibilityService() {
             else null
             prefs.probeStage = "action ran"
             noteSuccess(pkg, p.id)
-            showUndoChip()
+            noteUndoArmed()
         } else if (pkg.isNotEmpty()) {
             prefs.probeStage = "action failed"
             prefs.noteFailure(pkg)
@@ -1165,46 +1165,39 @@ class ExpansionService : AccessibilityService() {
         return (screen - Ui.dp(this, 32)).coerceAtLeast(Ui.dp(this, 200))
     }
 
-    private fun overlayParams(width: Int, focusable: Boolean, anchorToField: Boolean = false, viewHeight: Int = 0): WindowManager.LayoutParams {
-        val type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        val flags = if (focusable) 0 else
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-        val lp = WindowManager.LayoutParams(width, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT)
-        val position = if (::prefs.isInitialized) prefs.overlayPosition else 0
-        val b = lastBounds
-        if (anchorToField && position == 0 && b != null) {
-            // Next to the field being typed in, on the side that is
-            // actually free (1.9.13). The old test measured the room
-            // below against the whole screen height, and the keyboard
-            // counted as room: the preview landed on the keyboard's
-            // own strip and the keyboard drew over it, unreadable
-            // (Oscar's photo, 2026-12-21). A field whose bottom sits
-            // in the screen's lower half has the keyboard below it,
-            // so the panel goes above the field, lifted by its own
-            // measured height; a field riding high, as in search
-            // bars, keeps the room below.
-            val screenH = resources.displayMetrics.heightPixels
-            lp.gravity = Gravity.TOP or Gravity.START
-            lp.x = b.left.coerceAtLeast(0)
-            val h = if (viewHeight > 0) viewHeight else Ui.dp(this, 84)
-            lp.y = if (b.bottom <= screenH / 2) b.bottom + Ui.dp(this, 8)
-                   else (b.top - h - Ui.dp(this, 12)).coerceAtLeast(Ui.dp(this, 8))
-            return lp
-        }
-        when (position) {
-            1 -> { lp.gravity = Gravity.CENTER; lp.y = 0 }
-            2 -> { lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; lp.y = Ui.dp(this, 48) }
-            else -> { lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; lp.y = Ui.dp(this, 88) }
-        }
-        return lp
-    }
-
     /**
      * The assistant never covers the field it serves. It takes the far
      * side of the screen: the top when the field rides low, the bottom
      * when the field rides high, as in search bars (Oscar's order,
      * 2026-12-21: the panel opened over his text and hid his writing).
      */
+    /** Where the preview family sits (1.9.20, Oscar's order): clear
+     *  of the field entirely. At the top of the screen when the
+     *  field rides low, as chat fields do, and at the centre of the
+     *  screen when the field rides high, as search bars do. The
+     *  anchored years (above the field, below the field, measured
+     *  to the pixel) always ended with the card touching the
+     *  field's territory; his words: completely on top, or mostly
+     *  at the centre, where it does not interfere with the field. */
+    private fun freeParams(): WindowManager.LayoutParams {
+        val lp = WindowManager.LayoutParams(
+            panelWidth(), WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        )
+        val b = lastBounds
+        val screenH = resources.displayMetrics.heightPixels
+        if (b != null && b.centerY() < screenH / 2) {
+            lp.gravity = Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL
+        } else {
+            lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            lp.y = Ui.dp(this, 48)
+        }
+        return lp
+    }
+
     private fun assistantParams(): WindowManager.LayoutParams {
         val lp = WindowManager.LayoutParams(
             panelWidth(), WindowManager.LayoutParams.WRAP_CONTENT,
@@ -1223,18 +1216,6 @@ class ExpansionService : AccessibilityService() {
     }
 
     /** A window that could not be shown is a fact Survival must confess. */
-    /** The built layout's real height, measured against the usable
-     *  width, so an anchored panel can be lifted exactly its own
-     *  height above the field. */
-    private fun measuredHeight(v: View): Int {
-        val w = resources.displayMetrics.widthPixels - Ui.dp(this, 32)
-        v.measure(
-            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        return v.measuredHeight
-    }
-
     private fun addOverlay(view: View, lp: WindowManager.LayoutParams): Boolean {
         return try {
             wm?.addView(view, lp)
@@ -1315,6 +1296,21 @@ class ExpansionService : AccessibilityService() {
             val tWord = if (atCursor) word else pvWord
             val tStart = if (atCursor) start else pvStart
             val tSel = if (atCursor) sel else pvStart + pvWord.length
+            // A tap on a word with a family opens the family (1.9.20,
+            // Oscar's order): he could see the phrases sharing a
+            // command in the other app, and here the tap accepted
+            // the one shown and inserted it while he was trying to
+            // look at the rest. When other phrases share what he
+            // typed, the tap shows them all, this one first; picking
+            // from the list is the insert. A lone phrase inserts at
+            // once, as before. A list (kind 1) keeps its own chooser.
+            if (p.kind != 1) {
+                val family = suggestions(tWord).filter { it.id != p.id }
+                if (family.isNotEmpty()) {
+                    showSuggestionList(listOf(p) + family)
+                    return@OnClickListener
+                }
+            }
             when (p.kind) {
                 1 -> showChooser(p, node, tStart, tSel, pkg)
                 2 -> runAction(node, p, tStart, tSel, tStart + tWord.length, pkg)
@@ -1333,21 +1329,23 @@ class ExpansionService : AccessibilityService() {
         // The card names its own door (1.9.14): Oscar, watching it
         // come and go, could not tell what it was or what it did.
         // One short muted line says what the tap does for this kind.
+        // With a family behind the word, the tap chooses (1.9.20).
+        val hasFamily = p.kind != 1 && pendingTyped.isNotEmpty() &&
+            suggestions(pendingTyped).any { it.id != p.id }
         val hint = row(
-            when (p.kind) {
-                1 -> "Tap to choose"
-                2 -> "Tap to run"
+            when {
+                p.kind == 1 -> "Tap to choose"
+                hasFamily -> "Tap to choose"
+                p.kind == 2 -> "Tap to run"
                 else -> "Tap to insert"
             }, 11f
         )
         hint.setTextColor(Ui.MUTED)
         lay.addView(hint)
-        // A fixed width, the same width the height was measured at
-        // (1.9.15): with a wrap-content window the card could render
-        // narrower than the measure, wrap the phrase into one more
-        // line than the height allowed for, and grow down onto the
-        // field it was lifted clear of (Oscar: "montado en el campo").
-        if (!addOverlay(lay, overlayParams(panelWidth(), false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
+        // The card sits clear of the field entirely (1.9.20):
+        // top of the screen, or the centre when the field rides
+        // high. The anchored years are over.
+        if (!addOverlay(lay, freeParams())) return
         previewView = lay
         prefs.probePvShowWord = p.shortcut
         prefs.probePvShowAt = System.currentTimeMillis()
@@ -1382,25 +1380,17 @@ class ExpansionService : AccessibilityService() {
      * The chip is part of the preview system, so the preview switch
      * governs it too.
      */
-    private fun showUndoChip() {
+    /** The undo record's "armed", written at the one door every
+     *  arming path shares. The undo chip that used to stand here is
+     *  deleted (1.9.20, Oscar's order): backspace is his undo, he
+     *  can reach his keyboard easily, and a second card asking to
+     *  be tapped was furniture standing over his text. The record
+     *  stays; Survival still reads how each undo ended. */
+    private fun noteUndoArmed() {
         if (lastUndo == null) return
-        // Every arming path passes through here: the undo record's
-        // "armed" is written once, at the one door they all share.
         prefs.probeUndo = "armed"
         val armedRec = org.json.JSONObject(); armedRec.put("u", "armed")
         probeMerge(lastUndo!!.pkg, armedRec)
-        if (!prefs.previewEnabled) return
-        pvMark = "the undo chip took the slot"
-        hidePreview()
-        val lay = card()
-        val tv = row("Inserted  ·  tap to undo", 15f, bold = true)
-        tv.setTextColor(Ui.GOLD)
-        tv.setOnClickListener { undoNow() }
-        lay.setOnClickListener { undoNow() }
-        lay.addView(tv)
-        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
-        previewView = lay
-        schedulePreviewHide()
     }
 
     private fun undoNow() {
@@ -1446,7 +1436,7 @@ class ExpansionService : AccessibilityService() {
         tv.setOnClickListener { showSuggestionList(matches) }
         lay.setOnClickListener { showSuggestionList(matches) }
         lay.addView(tv)
-        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
+        if (!addOverlay(lay, freeParams())) return
         previewView = lay
         scheduleChipHide()
     }
@@ -1492,7 +1482,7 @@ class ExpansionService : AccessibilityService() {
         close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
-        if (!addOverlay(lay, overlayParams(panelWidth(), false))) return
+        if (!addOverlay(lay, freeParams())) return
         panelView = lay
         schedulePanelHide()
     }
@@ -1509,7 +1499,7 @@ class ExpansionService : AccessibilityService() {
         close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
-        if (!addOverlay(lay, overlayParams(panelWidth(), false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
+        if (!addOverlay(lay, freeParams())) return
         panelView = lay
         schedulePanelHide()
     }
@@ -1529,12 +1519,20 @@ class ExpansionService : AccessibilityService() {
             val text = node.text?.toString() ?: return@showPanel
             val sel = node.textSelectionStart.coerceIn(0, text.length)
             val (word, start) = wordBefore(text, sel)
-            if (word.isNotEmpty()) {
+            // The pick acts on the word at the cursor, or on the
+            // standing card's pinned span when the cursor names no
+            // word (1.9.20): a family opened from the span door must
+            // still be able to land its pick.
+            val useSpan = word.isEmpty() && pvSpanHolds(text, pkg)
+            val w2 = if (useSpan) pvWord else word
+            val s2 = if (useSpan) pvStart else start
+            val e2 = if (useSpan) pvStart + pvWord.length else sel
+            if (w2.isNotEmpty()) {
                 val p = matches[i]
-                if (p.kind == 1) showChooser(p, node, start, sel, pkg)
-                else if (p.kind == 2) runAction(node, p, start, sel, start + word.length, pkg)
-                else if (p.kind == 3) expandImage(node, p, start, sel, pkg)
-                else expand(node, p, word, start, sel, null, pkg, text)
+                if (p.kind == 1) showChooser(p, node, s2, e2, pkg)
+                else if (p.kind == 2) runAction(node, p, s2, e2, s2 + w2.length, pkg)
+                else if (p.kind == 3) expandImage(node, p, s2, e2, pkg)
+                else expand(node, p, w2, s2, e2, null, pkg, text)
             }
         }
     }
@@ -1590,7 +1588,7 @@ class ExpansionService : AccessibilityService() {
                 UndoState(pkg, before, newText, s + p.shortcut.length + if (trigger != null) 1 else 0, System.currentTimeMillis(), afterSel = newSel)
             else null
             val ok = tryReplace(n, pkg, newText, newSel, s, e, insertion)
-            if (ok) { noteSuccess(pkg, p.id); showUndoChip() } else prefs.noteFailure(pkg)
+            if (ok) { noteSuccess(pkg, p.id); noteUndoArmed() } else prefs.noteFailure(pkg)
         }
     }
 

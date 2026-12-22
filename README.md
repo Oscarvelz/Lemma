@@ -20,6 +20,23 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.20: at last, and then three orders on the standing card.
+  Oscar's verdict on 1.9.19 was "At last!", with photos of the
+  preview standing over the Muse field and the expansion
+  inserted. His fixes: (1) The card leaves the field's territory
+  for good: it sits at the top of the screen when the field
+  rides low, and at the centre when the field rides high. The
+  preview, the suggestion chip, the chooser and the message
+  panels all take the new free placement; the Settings position
+  chooser, now a knob connected to nothing, is removed, and
+  opacity stays. (2) The undo chip is deleted: backspace is his
+  undo, the keyboard is at his hand, and the second card was
+  furniture. The undo record in Survival stays. (3) A tap on the
+  preview no longer accepts blindly: when other phrases share
+  the typed command, the tap opens the family list, this phrase
+  first, and picking from the list is the insert, as in the app
+  Lemma follows. The caption says "Tap to choose" exactly when
+  that is what the tap does.
 - 1.9.19: the card was killing itself by being born. The
   Preview log's first full reading named it: shown "Wb" at
   22:52:42 and hidden the same second, cause "lemma's own

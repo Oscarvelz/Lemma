@@ -93,35 +93,12 @@ class SettingsActivity : Activity() {
 
         val panels = Ui.card(root)
         Ui.sectionLabel(panels, "Panels")
-        Ui.text(panels, "Position and opacity apply to every floating panel: the preview, the chooser and the assistant.", 13f, Ui.MUTED)
+        Ui.text(panels, "Floating panels sit clear of the field: at the top of the screen, or at the centre when the field rides high. Opacity applies to every one of them.", 13f, Ui.MUTED)
         sliderRow(
             panels, "Opacity", "${prefs.overlayOpacity}%",
             min = 50, max = 100, value = prefs.overlayOpacity,
             format = { "$it%" }
         ) { prefs.overlayOpacity = it }
-        val posRow = Ui.rowCard(panels)
-        posRow.orientation = LinearLayout.HORIZONTAL
-        posRow.gravity = android.view.Gravity.CENTER_VERTICAL
-        posRow.minimumHeight = Ui.dp(this, 52)
-        val posLabel = TextView(this)
-        posLabel.text = "Position"
-        posLabel.textSize = 15f
-        posLabel.setTextColor(Ui.TEXT)
-        posLabel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        posRow.addView(posLabel)
-        val posNames = listOf("Next to the text field", "Middle of the screen", "Near the top")
-        val posValue = TextView(this)
-        posValue.text = posNames[prefs.overlayPosition.coerceIn(0, 2)]
-        posValue.textSize = 15f
-        posValue.setTextColor(Ui.GOLD)
-        posRow.addView(posValue)
-        Ui.pressable(posRow)
-        posRow.setOnClickListener {
-            Ui.choose(this, "Panel position", posNames, selectedIndex = prefs.overlayPosition.coerceIn(0, 2)) { which ->
-                prefs.overlayPosition = which
-                posValue.text = posNames[which]
-            }
-        }
 
         val sec = Ui.card(root)
         Ui.sectionLabel(sec, "Safety")
