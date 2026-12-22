@@ -20,6 +20,26 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.22: his medallion becomes the icon, and two editor cards
+  learn to say what they are. (1) The launcher icon is now the
+  exact image Oscar sent (the header medallion: gold asterisk in
+  a rounded square on near-black), used as it is: every density
+  is a resize of that file and nothing else, the adaptive
+  foreground fills its canvas with the same framing, and the
+  adaptive background is the image's own ground colour sampled
+  from its corner (#1B1A20). The keycap icon of 1.0 retires.
+  (2) Ui.choose scrolls: long lists were stacked in the dialog
+  with no scroll and no cap, so his fifteen categories clipped
+  the last card in half and buried New category and Cancel;
+  the list now scrolls inside a capped window and Cancel stays
+  pinned below. (3) The phrase editor's Variables card says
+  what the tokens do (replaced at expansion by what they name;
+  the small line is today's example), its label shortens, and
+  its chips share each row's height with the inter-chip margin
+  carried once. (4) This phrase only explains itself (Settings
+  governs every phrase; here one phrase can bend alone) and its
+  summary counts what was changed instead of always claiming
+  all follow.
 - 1.9.21: edit anything you see, and the reading folds. (1) A long
   press on anything Lemma shows opens that record in the app, at
   its own editor: the preview card, every row of the family list,

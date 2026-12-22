@@ -40,6 +40,7 @@ class PhraseEditActivity : Activity() {
     private val overrideValueViews = HashMap<String, TextView>()
     private lateinit var overridesBox: LinearLayout
     private lateinit var overridesSummary: LinearLayout
+    private lateinit var overridesSummaryTv: TextView
 
     private val overrideLabels = listOf(
         "trigger" to "Expand with space or punctuation",
@@ -145,11 +146,21 @@ class PhraseEditActivity : Activity() {
         itemsCard.visibility = View.GONE
 
         varsCard = Ui.card(root)
-        Ui.sectionLabel(varsCard, "Variables — tap to insert into the phrase")
+        Ui.sectionLabel(varsCard, "Variables")
+        // What these are, said once (Oscar, 2026-12-21: the card did
+        // not show what it was, and without something to read he
+        // could not know what the tokens do). One short explanation,
+        // then the grid.
+        Ui.text(
+            varsCard,
+            "Tap one to put it in the phrase. When the phrase expands, it is replaced by what it names: the date and time of that moment, what is on the clipboard, or where the cursor lands. The small line under each one is today's example.",
+            13f, Ui.MUTED
+        )
         for (pair in Variables.TOKENS.chunked(2)) {
             val rowLay = LinearLayout(this)
             rowLay.orientation = LinearLayout.HORIZONTAL
-            for ((token, desc) in pair) {
+            for ((idx, td) in pair.withIndex()) {
+                val (token, desc) = td
                 val chip = LinearLayout(this)
                 chip.orientation = LinearLayout.VERTICAL
                 chip.gravity = android.view.Gravity.CENTER_VERTICAL
@@ -158,8 +169,8 @@ class PhraseEditActivity : Activity() {
                 bg.cornerRadius = Ui.dp(this, 10).toFloat()
                 bg.setStroke(1, Ui.borderOf(Ui.GOLD))
                 chip.background = bg
-                chip.minimumHeight = Ui.dp(this, 44)
-                chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6))
+                chip.minimumHeight = Ui.dp(this, 48)
+                chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8))
                 val t1 = TextView(this)
                 t1.text = token
                 t1.textSize = 13f
@@ -179,14 +190,19 @@ class PhraseEditActivity : Activity() {
                         android.graphics.Color.red(Ui.GOLD), android.graphics.Color.green(Ui.GOLD), android.graphics.Color.blue(Ui.GOLD)))
                     chip.postDelayed({ bg.setColor(Ui.GOLD_TINT) }, 120)
                 }
-                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                lp.rightMargin = Ui.dp(this, 8)
+                // Both cells of a row share the row's height
+                // (MATCH_PARENT), so a token that wraps to two lines
+                // no longer leaves its neighbour shorter, and only
+                // the first cell carries the gap between them: until
+                // now both did, and the right column sat inset.
+                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                if (idx == 0) lp.rightMargin = Ui.dp(this, 8)
                 lp.bottomMargin = Ui.dp(this, 8)
                 rowLay.addView(chip, lp)
             }
             if (pair.size == 1) {
                 val filler = View(this)
-                filler.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                filler.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
                 rowLay.addView(filler)
             }
             varsCard.addView(rowLay)
@@ -194,12 +210,21 @@ class PhraseEditActivity : Activity() {
 
         val over = Ui.card(root)
         Ui.sectionLabel(over, "This phrase only")
+        // What this card is, said once (Oscar, 2026-12-21: the card
+        // did not show what it was). These are the same behaviours
+        // Settings governs for every phrase; here they can be bent
+        // for this one alone.
+        Ui.text(
+            over,
+            "These behaviours normally follow Settings, for every phrase. Change one here and it changes for this phrase alone; the rest of your phrases keep following Settings.",
+            13f, Ui.MUTED
+        )
         overridesSummary = Ui.rowCard(over)
-        val sumTv = TextView(this)
-        sumTv.text = "All follow the global settings — tap to change one"
-        sumTv.textSize = 14f
-        sumTv.setTextColor(Ui.MUTED)
-        overridesSummary.addView(sumTv)
+        overridesSummaryTv = TextView(this)
+        overridesSummaryTv.textSize = 14f
+        overridesSummaryTv.setTextColor(Ui.MUTED)
+        overridesSummary.addView(overridesSummaryTv)
+        paintSummary()
         Ui.pressable(overridesSummary)
         overridesSummary.setOnClickListener {
             overridesSummary.visibility = View.GONE
@@ -297,6 +322,19 @@ class PhraseEditActivity : Activity() {
         val allFollow = overrideVals.values.all { it == -1 }
         overridesSummary.visibility = if (allFollow) View.VISIBLE else View.GONE
         overridesBox.visibility = if (allFollow) View.GONE else View.VISIBLE
+        paintSummary()
+    }
+
+    /** The summary says how many behaviours this phrase has taken
+     *  into its own hands (1.9.22): a static line that always read
+     *  "all follow" even after one was changed was a small lie. */
+    private fun paintSummary() {
+        if (!::overridesSummaryTv.isInitialized) return
+        val changed = overrideVals.values.count { it != -1 }
+        overridesSummaryTv.text = if (changed == 0)
+            "All six follow Settings — tap to change one"
+        else
+            "$changed changed for this phrase — tap to see ${if (changed == 1) "it" else "them"}"
     }
 
     private fun loadExisting() {

@@ -675,13 +675,31 @@ object Ui {
         selectedIndex: Int = -1, iconRes: Int = R.drawable.ic_medallion, onPick: (Int) -> Unit
     ) {
         val (dlg, lay) = dialogShell(activity, title, null, iconRes)
-        val listBox = LinearLayout(activity)
-        listBox.orientation = LinearLayout.VERTICAL
-        val lp = LinearLayout.LayoutParams(
+        // The list scrolls inside a capped window (1.9.22): until now
+        // every row was stacked in the dialog with no scroll and no
+        // cap, so a long list (his fifteen categories) overflowed
+        // the screen and the dialog clipped its last card in half,
+        // with the final entries and the Cancel row unreachable. The
+        // scroll area takes at most 55% of the screen; short lists
+        // keep their natural height; Cancel stays pinned below.
+        val scroll = android.widget.ScrollView(activity)
+        val maxH = (activity.resources.displayMetrics.heightPixels * 0.55).toInt()
+        scroll.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        lp.topMargin = dp(activity, 12)
-        lay.addView(listBox, lp)
+        val slp = scroll.layoutParams as LinearLayout.LayoutParams
+        slp.topMargin = dp(activity, 12)
+        scroll.layoutParams = slp
+        lay.addView(scroll)
+        val listBox = LinearLayout(activity)
+        listBox.orientation = LinearLayout.VERTICAL
+        scroll.addView(listBox)
+        scroll.post {
+            if (listBox.height > maxH && scroll.layoutParams.height != maxH) {
+                scroll.layoutParams.height = maxH
+                scroll.requestLayout()
+            }
+        }
         items.forEachIndexed { i, item ->
             val host = rowCard(listBox)
             host.orientation = LinearLayout.HORIZONTAL
