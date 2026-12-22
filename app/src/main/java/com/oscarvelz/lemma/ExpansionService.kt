@@ -1305,7 +1305,7 @@ class ExpansionService : AccessibilityService() {
             // from the list is the insert. A lone phrase inserts at
             // once, as before. A list (kind 1) keeps its own chooser.
             if (p.kind != 1) {
-                val family = suggestions(tWord).filter { it.id != p.id }
+                val family = suggestions(tWord, prefs.suggestionMax).filter { it.id != p.id }
                 if (family.isNotEmpty()) {
                     showSuggestionList(listOf(p) + family)
                     return@OnClickListener
@@ -1331,7 +1331,7 @@ class ExpansionService : AccessibilityService() {
         // One short muted line says what the tap does for this kind.
         // With a family behind the word, the tap chooses (1.9.20).
         val hasFamily = p.kind != 1 && pendingTyped.isNotEmpty() &&
-            suggestions(pendingTyped).any { it.id != p.id }
+            suggestions(pendingTyped, prefs.suggestionMax).any { it.id != p.id }
         val hint = row(
             when {
                 p.kind == 1 -> "Tap to choose"
