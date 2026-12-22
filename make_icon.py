@@ -30,11 +30,22 @@ for folder, size in [("mipmap-mdpi", 48), ("mipmap-hdpi", 72),
     im.save(os.path.join(d, "ic_launcher.png"))
     im.save(os.path.join(d, "ic_launcher_round.png"))
 
-# Adaptive foreground: his image fills the whole 432x432 canvas,
-# framing exactly as sent. The adaptive background color is his
-# image's own ground (#1B1A20, sampled from its corner), set in
-# values/icon_colors.xml, so any letterbox seam is invisible.
+# Adaptive foreground: launchers zoom and mask the adaptive
+# canvas, so art that fills it edge to edge gets its outline cut
+# by the mask (Oscar's launcher photo, 2026-12-21: the medallion's
+# sides clipped inside the circle). The artwork therefore stands
+# at 76% of the canvas, centred on his own ground colour: the
+# medallion's farthest point, measured at 180 of the canvas's 216
+# half-side when full-bleed, lands at 137, inside the 144 radius
+# every circular mask guarantees. The legacy bitmaps above keep
+# his framing exactly; only the adaptive path shrinks, because
+# only the adaptive path is zoomed. The adaptive background color
+# is his image's own ground (#1B1A20, sampled from its corner),
+# set in values/icon_colors.xml, so the seam is invisible.
 fg_dir = os.path.join(RES, "mipmap-xxxhdpi")
-canvas = src.resize((432, 432), Image.LANCZOS).convert("RGBA")
+ground = src.getpixel((2, 2))
+canvas = Image.new("RGBA", (432, 432), ground + (255,))
+art = src.resize((328, 328), Image.LANCZOS).convert("RGBA")
+canvas.paste(art, (52, 52))
 canvas.save(os.path.join(fg_dir, "ic_launcher_foreground.png"))
 print("icon set written from", SRC)

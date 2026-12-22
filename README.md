@@ -20,6 +20,17 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.23: the medallion steps back inside the mask. Oscar's
+  launcher photo showed the new icon's outline clipped at the
+  sides: adaptive icons are zoomed and masked by the launcher,
+  and art filling the canvas edge to edge loses its rim. The
+  adaptive foreground now carries his image at 76% of the
+  canvas, centred on his own ground colour; measured on the
+  built file, the medallion's farthest gold lands at radius
+  136.6 against the 144 every circular mask guarantees, so the
+  whole outline stands inside. The legacy bitmaps keep his
+  exact framing (they are never zoomed), and nothing else in
+  the app changed.
 - 1.9.22: his medallion becomes the icon, and two editor cards
   learn to say what they are. (1) The launcher icon is now the
   exact image Oscar sent (the header medallion: gold asterisk in
