@@ -141,6 +141,14 @@ class Prefs(ctx: Context) {
 
     // The undo record (1.9.8): armed, fired, or lost, and why it was lost.
     var probeUndo: String get() = sp.getString("probe_undo", "") ?: ""; set(v) = sp.edit().putString("probe_undo", v).apply()
+    // The preview's birth and death record (1.9.16): four cures for
+    // its short life each removed a real killer and the card still
+    // died young on Oscar's phone, so the card now confesses. Every
+    // hide of a standing preview writes its cause and its second.
+    var probePvShowWord: String get() = sp.getString("probe_pv_word", "") ?: ""; set(v) = sp.edit().putString("probe_pv_word", v).apply()
+    var probePvShowAt: Long get() = sp.getLong("probe_pv_show_at", 0); set(v) = sp.edit().putLong("probe_pv_show_at", v).apply()
+    var probePvHide: String get() = sp.getString("probe_pv_hide", "") ?: ""; set(v) = sp.edit().putString("probe_pv_hide", v).apply()
+    var probePvHideAt: Long get() = sp.getLong("probe_pv_hide_at", 0); set(v) = sp.edit().putLong("probe_pv_hide_at", v).apply()
 
     // The match-check record per package (1.9.9): a JSON map, package
     // to {w, f, t, g, at}. The flat record of 1.9.8 was last-write-wins

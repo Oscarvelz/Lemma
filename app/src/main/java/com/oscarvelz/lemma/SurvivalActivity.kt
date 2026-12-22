@@ -182,6 +182,11 @@ class SurvivalActivity : Activity() {
                 } catch (_: Exception) { }
             }
             if (prefs.probeUndo.isNotEmpty()) figure(c4, "Undo", prefs.probeUndo)
+            if (prefs.probePvShowAt > 0) {
+                val secs = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                figure(c4, "Preview last shown", "“${prefs.probePvShowWord}” · ${secs.format(Date(prefs.probePvShowAt))}")
+                if (prefs.probePvHideAt > 0) figure(c4, "Preview last hidden", "${prefs.probePvHide} · ${secs.format(Date(prefs.probePvHideAt))}")
+            }
         }
         if (prefs.overlayFailures > 0) {
             figure(c4, "Panels that failed to open", "${prefs.overlayFailures}, last ${fmt(prefs.lastOverlayFailureAt)}")

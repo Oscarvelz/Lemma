@@ -217,6 +217,7 @@ class ExpansionService : AccessibilityService() {
             // field reports its typing under Lemma's package too, and the
             // panel must survive its own keystrokes.
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                pvMark = "lemma's own window"
                 hidePreview(); hidePanel()
             }
             return
@@ -242,6 +243,7 @@ class ExpansionService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != curPkg &&
             !isFurniturePkg(pkg)
         ) {
+            pvMark = "window changed: $pkg"
             hidePanel(); hidePreview()
         }
         // The probe stands in front of every gate (1.9.7): a text event
@@ -254,11 +256,11 @@ class ExpansionService : AccessibilityService() {
         // off, the engine sees nothing and draws nothing.
         if (prefs.enginePaused) {
             if (isTextEvent(event)) prefs.probeStage = "paused"
-            hidePreview(); hidePanel(); pending = null; return
+            pvMark = "paused"; hidePreview(); hidePanel(); pending = null; return
         }
         if (!prefs.appAllowed(pkg)) {
             if (isTextEvent(event)) prefs.probeStage = "blocked by app filter"
-            hidePreview(); return
+            pvMark = "app filter"; hidePreview(); return
         }
         val node = eventEditNode(event) ?: focusedEditNode(pkg) ?: run {
             // Only a text event that finds no field means the field
@@ -267,6 +269,7 @@ class ExpansionService : AccessibilityService() {
             // the field the preview serves, and no longer kills it.
             if (isTextEvent(event)) {
                 noteProbe(pkg, event, null, -1)
+                pvMark = "the field was lost"
                 hidePreview()
             }
             return
@@ -275,7 +278,7 @@ class ExpansionService : AccessibilityService() {
         // is nothing to gain by expanding text where a password is typed.
         if (node.isPassword && !prefs.workInPasswords) {
             if (isTextEvent(event)) prefs.probeStage = "password field"
-            hidePreview(); pending = null; return
+            pvMark = "password field"; hidePreview(); pending = null; return
         }
         val bounds = Rect()
         try { node.getBoundsInScreen(bounds) } catch (_: Exception) {}
@@ -584,7 +587,7 @@ class ExpansionService : AccessibilityService() {
         }
         // No trigger: instant expansion, or a preview waiting for a tap.
         val (word, start) = wordBefore(text, sel)
-        if (word.isEmpty()) { hidePreview(); pending = null; return }
+        if (word.isEmpty()) { pvMark = "the word left the cursor"; hidePreview(); pending = null; return }
         val p = findShortcut(word)
         if (p != null) {
             prefs.probeStage = "match: ${p.shortcut}"
@@ -600,6 +603,7 @@ class ExpansionService : AccessibilityService() {
                 // previous word must not survive into a state it no longer
                 // describes.
                 pending = null
+                pvMark = "preview is off"
                 hidePreview()
             }
             return
@@ -618,6 +622,7 @@ class ExpansionService : AccessibilityService() {
             // keyboard. A stem is short or it is not a stem.
             if (s.size >= 2) { showSuggestionChip(s, word); return }
         }
+        pvMark = "word is no shortcut: $word"
         hidePreview()
     }
 
@@ -628,7 +633,7 @@ class ExpansionService : AccessibilityService() {
         start: Int, end: Int, trigger: Char?, pkg: String,
         fieldText: String
     ) {
-        hidePreview(); hidePanel()
+        pvMark = "it expanded"; hidePreview(); hidePanel()
         var body = p.phrase
         if (eff(p.oSmartCase, prefs.smartCase)) body = Variables.smartCase(typed, body)
         val (withVars, cursorInBody) = Variables.apply(body, this)
@@ -1232,6 +1237,7 @@ class ExpansionService : AccessibilityService() {
             schedulePreviewBackstop()
             return
         }
+        pvMark = "another word took the slot"
         hidePreview()
         previewForId = p.id
         val lay = card()
@@ -1247,12 +1253,15 @@ class ExpansionService : AccessibilityService() {
             // The tap acts on the field as it is NOW: the word is re-read
             // from the node and must still be this shortcut, or the tap
             // belongs to a state that no longer exists and does nothing.
-            val node = focusedEditNode(curPkg) ?: return@setOnClickListener
-            val pkg = node.packageName?.toString() ?: return@setOnClickListener
-            val text = node.text?.toString() ?: return@setOnClickListener
+            val node = focusedEditNode(curPkg) ?: run { notePvHide("tap: no field found"); return@setOnClickListener }
+            val pkg = node.packageName?.toString() ?: run { notePvHide("tap: no field found"); return@setOnClickListener }
+            val text = node.text?.toString() ?: run { notePvHide("tap: no field found"); return@setOnClickListener }
             val sel = node.textSelectionStart.coerceIn(0, text.length)
             val (word, start) = wordBefore(text, sel)
-            if (word.isEmpty() || !word.equals(p.shortcut, ignoreCase = true)) return@setOnClickListener
+            if (word.isEmpty() || !word.equals(p.shortcut, ignoreCase = true)) {
+                notePvHide("tap: the word had moved")
+                return@setOnClickListener
+            }
             when (p.kind) {
                 1 -> showChooser(p, node, start, sel, pkg)
                 2 -> runAction(node, p, start, sel, start + word.length, pkg)
@@ -1280,6 +1289,8 @@ class ExpansionService : AccessibilityService() {
         // field it was lifted clear of (Oscar: "montado en el campo").
         if (!addOverlay(lay, overlayParams(panelWidth(), false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
         previewView = lay
+        prefs.probePvShowWord = p.shortcut
+        prefs.probePvShowAt = System.currentTimeMillis()
         schedulePreviewBackstop()
     }
 
@@ -1293,7 +1304,7 @@ class ExpansionService : AccessibilityService() {
     // vanish. I don't know what it does or what it is").
     private fun schedulePreviewBackstop() {
         hidePreviewRunnable?.let { handler.removeCallbacks(it) }
-        val r = Runnable { hidePreview() }
+        val r = Runnable { pvMark = "thirty seconds passed"; hidePreview() }
         hidePreviewRunnable = r
         handler.postDelayed(r, 30_000)
     }
@@ -1307,7 +1318,7 @@ class ExpansionService : AccessibilityService() {
     // through hidePreview like everything else.
     private fun scheduleChipHide() {
         chipHideRunnable?.let { handler.removeCallbacks(it) }
-        val r = Runnable { hidePreview() }
+        val r = Runnable { pvMark = "the chip's time ran out"; hidePreview() }
         chipHideRunnable = r
         handler.postDelayed(r, 8_000)
     }
@@ -1326,6 +1337,7 @@ class ExpansionService : AccessibilityService() {
         val armedRec = org.json.JSONObject(); armedRec.put("u", "armed")
         probeMerge(lastUndo!!.pkg, armedRec)
         if (!prefs.previewEnabled) return
+        pvMark = "the undo chip took the slot"
         hidePreview()
         val lay = card()
         val tv = row("Inserted  ·  tap to undo", 15f, bold = true)
@@ -1341,6 +1353,7 @@ class ExpansionService : AccessibilityService() {
         val u = lastUndo ?: return
         if (System.currentTimeMillis() - u.at > 30_000) { lastUndo = null; return }
         val node = focusedEditNode(u.pkg) ?: return
+        pvMark = "undo was tapped"
         hidePreview()
         // Proven before it writes: the field in front must be the field the
         // expansion happened in, still holding the expansion's text. Until
@@ -1368,6 +1381,7 @@ class ExpansionService : AccessibilityService() {
         if (previewView != null && standing != null && word.startsWith(standing) &&
             matches.size == chipCount
         ) return
+        pvMark = "the suggestion chip took the slot"
         hidePreview()
         chipWord = word
         chipCount = matches.size
@@ -1384,7 +1398,7 @@ class ExpansionService : AccessibilityService() {
 
     private fun schedulePreviewHide() {
         hidePreviewRunnable?.let { handler.removeCallbacks(it) }
-        val r = Runnable { hidePreview() }
+        val r = Runnable { pvMark = "the preview seconds ran out"; hidePreview() }
         hidePreviewRunnable = r
         handler.postDelayed(r, (prefs.previewSeconds * 1000).toLong())
     }
@@ -1721,7 +1735,19 @@ class ExpansionService : AccessibilityService() {
         panelView = lay
     }
 
+    // The cause the next hide of a standing preview will confess
+    // (1.9.16). Paths that take a standing card down name themselves
+    // here first; a hide with no mark reads "unmarked", which is
+    // itself a finding.
+    private var pvMark: String? = null
+
+    private fun notePvHide(cause: String) {
+        prefs.probePvHide = cause
+        prefs.probePvHideAt = System.currentTimeMillis()
+    }
+
     private fun hidePreview() {
+        val wasStanding = previewView != null
         hidePreviewRunnable?.let { handler.removeCallbacks(it) }
         hidePreviewRunnable = null
         chipHideRunnable?.let { handler.removeCallbacks(it) }
@@ -1731,6 +1757,8 @@ class ExpansionService : AccessibilityService() {
         previewForId = -1
         chipWord = null
         chipCount = 0
+        if (wasStanding) notePvHide(pvMark ?: "unmarked")
+        pvMark = null
     }
 
     private fun hidePanel() {

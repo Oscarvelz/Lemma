@@ -20,6 +20,18 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.16: the preview confesses. Oscar's probe photo on 1.9.15
+  showed the matcher healthy in a second app too (Kimi: word
+  "Wb", shortcut yes, gate open, so the preview was born) and
+  its death still unrecorded, after four cures that each removed
+  a real killer. The preview now keeps a birth and death record:
+  every show writes the word and the second, every hide of a
+  standing card writes its named cause and the second (window
+  change, word gone, word changed, a timer, a tap that found
+  its word moved, and more), readable in Survival's Signs of
+  life as "Preview last shown" and "Preview last hidden". No
+  fifth guess: the next report names the layer from the card's
+  own confession.
 - 1.9.15: the keyboard is furniture, not a world change. Oscar,
   on 1.9.14: the preview still vanished at once, and still rode
   the field's top edge. Two causes, both outside the preview's
