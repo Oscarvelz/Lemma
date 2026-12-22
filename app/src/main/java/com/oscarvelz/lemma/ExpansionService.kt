@@ -787,7 +787,16 @@ class ExpansionService : AccessibilityService() {
      */
     private fun executeSteps(node: AccessibilityNodeInfo, p: Phrase, fieldText: String, init: AState): AState? {
         val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        // Enter and the count report are deferred until the final
+        // text is written: pressed earlier, Enter would send the
+        // field's old text, and a report shown mid-sequence would
+        // describe a state the field never reached if the write
+        // then failed.
+        var wantEnter = false
+        var reportText: String? = null
         val fx = object : Actions.Effects {
+            override fun pressEnter() { wantEnter = true }
+            override fun report(text: String) { reportText = text }
             override fun readClip(): String = Variables.clipboardText(this@ExpansionService)
             override fun writeClip(text: String) {
                 try { cm.setPrimaryClip(ClipData.newPlainText("lemma", text)) } catch (_: Exception) {}
@@ -821,9 +830,15 @@ class ExpansionService : AccessibilityService() {
             } else step
             st = Actions.apply(st, s, fx)
         }
-        if (setTextRange(node, st.text, st.selStart, st.selEnd)) return st
+        val written = if (setTextRange(node, st.text, st.selStart, st.selEnd)) true
         // Degraded road: paste the resulting text over the whole field.
-        return if (pasteReplace(node, 0, fieldText.length, st.text, st.selEnd, st.text)) st else null
+        else pasteReplace(node, 0, fieldText.length, st.text, st.selEnd, st.text)
+        if (!written) return null
+        if (wantEnter && android.os.Build.VERSION.SDK_INT >= 30) {
+            try { node.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER) } catch (_: Exception) {}
+        }
+        reportText?.let { showPanelMessage("Count", it) }
+        return st
     }
 
     /** An action typed as a shortcut: remove the shortcut (and its trigger), then run. */

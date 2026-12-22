@@ -34,12 +34,16 @@ object Actions {
         // Cursor
         StepDef("cursor_start", "Move cursor to the start", "Cursor"),
         StepDef("cursor_end", "Move cursor to the end", "Cursor"),
+        StepDef("cursor_line_start", "Move cursor to the start of the line", "Cursor"),
+        StepDef("cursor_line_end", "Move cursor to the end of the line", "Cursor"),
         // Select
         StepDef("select_all", "Select all the text", "Select"),
         StepDef("select_before", "Select the text before the cursor", "Select"),
         StepDef("select_after", "Select the text after the cursor", "Select"),
         StepDef("select_words_back", "Select words before the cursor", "Select", 1),
         StepDef("select_words_fwd", "Select words after the cursor", "Select", 1),
+        StepDef("select_line", "Select the line", "Select"),
+        StepDef("select_sentence", "Select the sentence", "Select"),
         StepDef("select_none", "Place the cursor at the end of the selection", "Select"),
         // Clipboard
         StepDef("copy_all", "Copy all the text", "Clipboard"),
@@ -56,6 +60,7 @@ object Actions {
         StepDef("delete_before", "Delete the text before the cursor", "Delete"),
         StepDef("delete_after", "Delete the text after the cursor", "Delete"),
         StepDef("delete_selection", "Delete the selection", "Delete"),
+        StepDef("delete_line", "Delete the line", "Delete"),
         StepDef("delete_words_back", "Delete words before the cursor", "Delete", 1),
         StepDef("delete_words_fwd", "Delete words after the cursor", "Delete", 1),
         // Transform the whole field
@@ -67,10 +72,25 @@ object Actions {
         StepDef("clean_trailing", "Remove spaces at the end of the field", "Transform"),
         StepDef("list_bullet", "Turn the lines into a bullet list", "Transform"),
         StepDef("list_numbered", "Turn the lines into a numbered list", "Transform"),
+        StepDef("sentence_field", "Make the whole field Sentence case", "Transform"),
+        StepDef("upper_sel", "Make the selection UPPERCASE", "Transform"),
+        StepDef("lower_sel", "Make the selection lowercase", "Transform"),
+        StepDef("title_sel", "Make the selection Title Case", "Transform"),
+        StepDef("sentence_sel", "Make the selection Sentence case", "Transform"),
+        StepDef("join_lines", "Join the lines of the selection into one", "Transform"),
+        // Wrap the selection (or the word at the cursor)
+        StepDef("wrap_angles", "Wrap in « »", "Wrap"),
+        StepDef("wrap_quotes", "Wrap in “ ”", "Wrap"),
+        StepDef("wrap_parens", "Wrap in ( )", "Wrap"),
+        StepDef("wrap_brackets", "Wrap in [ ]", "Wrap"),
         // Insert and open
         StepDef("insert", "Insert text", "Insert and open", 2),
+        StepDef("duplicate", "Duplicate the selection or the line", "Insert and open"),
+        StepDef("press_send", "Press Enter / Send", "Insert and open"),
         StepDef("share_field", "Share the text of the field", "Insert and open"),
-        StepDef("email_field", "Email the text of the field", "Insert and open")
+        StepDef("email_field", "Email the text of the field", "Insert and open"),
+        // Count
+        StepDef("count_words", "Count words and characters", "Count")
     )
 
     fun def(code: String): StepDef? = CATALOG.firstOrNull { it.code == code }
@@ -99,6 +119,10 @@ object Actions {
         fun writeClip(text: String)
         fun share(text: String)
         fun email(text: String)
+        /** Ask for Enter/Send to be pressed once the final text is written. */
+        fun pressEnter()
+        /** Ask for a small report panel once the sequence has run. */
+        fun report(text: String)
     }
 
     // ------------------------------------------------------------ word math
@@ -123,6 +147,100 @@ object Actions {
         return i
     }
 
+    // -------------------------------------------------- line/sentence math
+
+    /** Start of the line that holds pos. */
+    fun lineStart(text: String, pos: Int): Int {
+        val p = pos.coerceIn(0, text.length)
+        return text.lastIndexOf('\n', p - 1) + 1
+    }
+
+    /** End of the line that holds pos (the newline itself excluded). */
+    fun lineEnd(text: String, pos: Int): Int {
+        val p = pos.coerceIn(0, text.length)
+        val i = text.indexOf('\n', p)
+        return if (i < 0) text.length else i
+    }
+
+    /**
+     * The sentence that holds pos, as a start to end pair. A boundary
+     * is a . ! or ? followed by whitespace or the end, or a newline;
+     * a dot between digits (3.5) is not a boundary.
+     */
+    fun sentenceSpan(text: String, pos: Int): Pair<Int, Int> {
+        val p = pos.coerceIn(0, text.length)
+        var start = 0
+        var i = p - 1
+        while (i >= 0) {
+            val c = text[i]
+            if (c == '\n') { start = i + 1; break }
+            if ((c == '.' || c == '!' || c == '?') &&
+                (i + 1 >= text.length || text[i + 1].isWhitespace())
+            ) { start = i + 1; break }
+            i--
+        }
+        while (start < text.length && (text[start] == ' ' || text[start] == '\t')) start++
+        var end = text.length
+        var j = p
+        while (j < text.length) {
+            val c = text[j]
+            if (c == '\n') { end = j; break }
+            if (c == '.' || c == '!' || c == '?') {
+                val next = if (j + 1 < text.length) text[j + 1] else ' '
+                if (next.isWhitespace() || next == '"' || next == '”' || next == '»' ||
+                    next == ')' || next == ']' || j + 1 >= text.length
+                ) {
+                    var e = j + 1
+                    while (e < text.length && (text[e] == '"' || text[e] == '”' || text[e] == '»' ||
+                            text[e] == ')' || text[e] == ']')
+                    ) e++
+                    end = e
+                    break
+                }
+            }
+            j++
+        }
+        return start to end.coerceAtLeast(start)
+    }
+
+    /**
+     * Sentence case: the first letter of each sentence is raised and
+     * nothing else is touched, so names and acronyms (PSA, MSE)
+     * survive exactly as written.
+     */
+    fun sentenceCase(s: String): String {
+        val sb = StringBuilder(s)
+        var atStart = true
+        var i = 0
+        while (i < sb.length) {
+            val c = sb[i]
+            when {
+                atStart && c.isLetter() -> { sb.setCharAt(i, c.uppercaseChar()); atStart = false }
+                c == '.' || c == '!' || c == '?' || c == '\n' -> atStart = true
+                c.isLetterOrDigit() -> atStart = false
+            }
+            i++
+        }
+        return sb.toString()
+    }
+
+    /** Join single newlines inside [from, to) into spaces; paragraph breaks stay. */
+    private fun joinRegion(text: String, from: Int, to: Int): String {
+        val sb = StringBuilder()
+        var i = from
+        while (i < to) {
+            val c = text[i]
+            if (c == '\n' && (i == from || text[i - 1] != '\n') && (i + 1 >= to || text[i + 1] != '\n')) {
+                if (sb.isNotEmpty() && sb[sb.length - 1] != ' ') sb.append(' ')
+                i++
+                while (i < to && (text[i] == ' ' || text[i] == '\t')) i++
+            } else {
+                sb.append(c); i++
+            }
+        }
+        return text.substring(0, from) + sb.toString() + text.substring(to)
+    }
+
     // ------------------------------------------------------------- the steps
 
     private fun remove(st: AState, from: Int, to: Int): AState {
@@ -144,11 +262,24 @@ object Actions {
         return when (step.code) {
             "cursor_start" -> AState(st.text, 0, 0)
             "cursor_end" -> AState(st.text, st.text.length, st.text.length)
+            "cursor_line_start" -> {
+                val s = lineStart(st.text, st.selEnd)
+                AState(st.text, s, s)
+            }
+            "cursor_line_end" -> {
+                val e = lineEnd(st.text, st.selEnd)
+                AState(st.text, e, e)
+            }
             "select_all" -> AState(st.text, 0, st.text.length)
             "select_before" -> AState(st.text, 0, st.selEnd)
             "select_after" -> AState(st.text, st.selStart, st.text.length)
             "select_words_back" -> AState(st.text, wordStartBack(st.text, st.selStart, n), st.selEnd)
             "select_words_fwd" -> AState(st.text, st.selStart, wordEndFwd(st.text, st.selEnd, n))
+            "select_line" -> AState(st.text, lineStart(st.text, st.selEnd), lineEnd(st.text, st.selEnd))
+            "select_sentence" -> {
+                val (f, t) = sentenceSpan(st.text, st.selEnd)
+                AState(st.text, f, t)
+            }
             "select_none" -> AState(st.text, st.selEnd, st.selEnd)
             "copy_all", "copy_before", "copy_after", "copy_selection" -> {
                 val (f, t) = rangeOf(st, step.code.removePrefix("copy_"))
@@ -162,6 +293,17 @@ object Actions {
             }
             "delete_all", "delete_before", "delete_after", "delete_selection" ->
                 remove(st, rangeOf(st, step.code.removePrefix("delete_")).first, rangeOf(st, step.code.removePrefix("delete_")).second)
+            "delete_line" -> {
+                // The line and one of its newlines go, so no empty
+                // line is left standing where it was.
+                val ls = lineStart(st.text, st.selEnd)
+                val le = lineEnd(st.text, st.selEnd)
+                when {
+                    le < st.text.length -> remove(st, ls, le + 1)
+                    ls > 0 -> remove(st, ls - 1, le)
+                    else -> remove(st, ls, le)
+                }
+            }
             "delete_words_back" ->
                 if (!st.collapsed) remove(st, st.selStart, st.selEnd)
                 else remove(st, wordStartBack(st.text, st.selStart, n), st.selStart)
@@ -206,6 +348,77 @@ object Actions {
                         if (line.isBlank()) line else { i++; "$i. $line" }
                     }, st.selStart, st.selEnd
                 ).clamped()
+            }
+            "sentence_field" -> AState(sentenceCase(st.text), st.selStart, st.selEnd).clamped()
+            "upper_sel", "lower_sel", "title_sel", "sentence_sel" -> {
+                if (st.collapsed) st
+                else {
+                    val region = st.text.substring(st.selStart, st.selEnd)
+                    val done = when (step.code) {
+                        "upper_sel" -> region.uppercase()
+                        "lower_sel" -> region.lowercase()
+                        "title_sel" -> titleCase(region)
+                        else -> sentenceCase(region)
+                    }
+                    AState(
+                        st.text.substring(0, st.selStart) + done + st.text.substring(st.selEnd),
+                        st.selStart, st.selStart + done.length
+                    )
+                }
+            }
+            "join_lines" -> {
+                // The selection, or the whole field when nothing is
+                // selected: its single newlines become spaces.
+                val f = if (st.collapsed) 0 else st.selStart
+                val t = if (st.collapsed) st.text.length else st.selEnd
+                val joined = joinRegion(st.text, f, t)
+                AState(joined, minOf(st.selStart, joined.length), minOf(st.selEnd, joined.length)).clamped()
+            }
+            "wrap_angles", "wrap_quotes", "wrap_parens", "wrap_brackets" -> {
+                val (open, close) = when (step.code) {
+                    "wrap_angles" -> "«" to "»"
+                    "wrap_quotes" -> "“" to "”"
+                    "wrap_parens" -> "(" to ")"
+                    else -> "[" to "]"
+                }
+                // With no selection, the word at the cursor is wrapped.
+                val f = if (st.collapsed) wordStartBack(st.text, st.selEnd, 1) else st.selStart
+                val t = if (st.collapsed) wordEndFwd(st.text, st.selEnd, 1) else st.selEnd
+                if (t <= f) st
+                else AState(
+                    st.text.substring(0, f) + open + st.text.substring(f, t) + close + st.text.substring(t),
+                    f + open.length, t + open.length
+                )
+            }
+            "duplicate" -> {
+                if (!st.collapsed) {
+                    val copy = st.text.substring(st.selStart, st.selEnd)
+                    AState(
+                        st.text.substring(0, st.selEnd) + copy + st.text.substring(st.selEnd),
+                        st.selEnd, st.selEnd + copy.length
+                    )
+                } else {
+                    // The line repeats below; the cursor follows it
+                    // at the same column.
+                    val ls = lineStart(st.text, st.selEnd)
+                    val le = lineEnd(st.text, st.selEnd)
+                    val line = st.text.substring(ls, le)
+                    val col = st.selEnd - ls
+                    val at = le
+                    AState(
+                        st.text.substring(0, at) + "\n" + line + st.text.substring(at),
+                        at + 1 + col, at + 1 + col
+                    )
+                }
+            }
+            "press_send" -> { fx.pressEnter(); st }
+            "count_words" -> {
+                val region = if (st.collapsed) st.text else st.text.substring(st.selStart, st.selEnd)
+                val words = region.split(Regex("\\s+")).count { it.isNotEmpty() }
+                val lines = if (region.isEmpty()) 0 else region.count { it == '\n' } + 1
+                val scope = if (st.collapsed) "The field" else "The selection"
+                fx.report("$scope: $words words · ${region.length} characters · $lines lines")
+                st
             }
             "share_field" -> { fx.share(st.text); st }
             "email_field" -> { fx.email(st.text); st }

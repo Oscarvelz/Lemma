@@ -20,6 +20,25 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.28: the full set of missing steps Oscar approved, 18 new
+  steps taking the catalogue from 33 to 51. Lines and sentences
+  become units: cursor to the start or end of the line, select
+  the line, select the sentence (a dot between digits is not a
+  boundary), delete the line with one of its newlines so no
+  empty line stands. The transforms learn the selection:
+  UPPERCASE, lowercase, Title Case and Sentence case over the
+  selected region only, plus Sentence case for the whole field;
+  sentence case raises only each sentence's first letter, so
+  names and acronyms (PSA, MSE) survive as written. Join lines
+  turns the selection's single newlines into spaces and keeps
+  paragraph breaks. A Wrap family wraps the selection, or the
+  word at the cursor, in « », “ ”, ( ) or [ ]. Duplicate repeats
+  the selection after itself or the line below itself, cursor
+  following. Press Enter / Send and the word count are deferred
+  effects: they fire only after the sequence's final text is
+  verified in the field, because Enter pressed mid-sequence
+  would send the old text; the count (words, characters, lines,
+  of the selection or the field) arrives in a small panel.
 - 1.9.27: the Doors box, judged as a Faro window (carrying
   1.9.26). Oscar's photo of the box in the light theme showed
   two wrap-law defects. (1) The doors glyph beside the title
