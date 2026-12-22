@@ -20,6 +20,16 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.7: the probe stands in front of the gates. Oscar dropped
+  the bubble: Lemma does not work in the Beeper app at all, and a
+  blocked app and an event that never arrives were indistinguishable
+  in the probe, because the recording began after the paused,
+  app-filter and password gates had already discarded the event.
+  A text event is now recorded as "received" before any gate, and
+  each gate leaves its name as the stage ("paused", "blocked by
+  app filter", "password field"), so one test in any app names its
+  own blocker. The throttle learned one exception: a "read" that
+  completes a "received" always lands.
 - 1.9.6: the second ear, and a probe that keeps the right reading.
   Oscar's first probe screenshot (2026-12-21 18:51) showed a System
   UI window change and no field: his navigation to Survival had

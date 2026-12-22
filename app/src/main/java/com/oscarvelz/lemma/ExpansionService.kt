@@ -219,17 +219,32 @@ class ExpansionService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != curPkg) {
             hidePanel(); hidePreview()
         }
+        // The probe stands in front of every gate (1.9.7): a text event
+        // is recorded as received before anything can discard it, and
+        // each gate leaves its name as the stage. Until now a blocked
+        // or paused app left no trace at all, indistinguishable from
+        // an event that never arrived.
+        if (isTextEvent(event)) noteProbe(pkg, event, null, -1, "received")
         // The owner's off switch (the doors menu): while Lemma is turned
         // off, the engine sees nothing and draws nothing.
-        if (prefs.enginePaused) { hidePreview(); hidePanel(); pending = null; return }
-        if (!prefs.appAllowed(pkg)) { hidePreview(); return }
+        if (prefs.enginePaused) {
+            if (isTextEvent(event)) prefs.probeStage = "paused"
+            hidePreview(); hidePanel(); pending = null; return
+        }
+        if (!prefs.appAllowed(pkg)) {
+            if (isTextEvent(event)) prefs.probeStage = "blocked by app filter"
+            hidePreview(); return
+        }
         val node = eventEditNode(event) ?: focusedEditNode(pkg) ?: run {
             if (isTextEvent(event)) noteProbe(pkg, event, null, -1)
             hidePreview(); return
         }
         // Password fields are out of bounds unless the user opts in: there
         // is nothing to gain by expanding text where a password is typed.
-        if (node.isPassword && !prefs.workInPasswords) { hidePreview(); pending = null; return }
+        if (node.isPassword && !prefs.workInPasswords) {
+            if (isTextEvent(event)) prefs.probeStage = "password field"
+            hidePreview(); pending = null; return
+        }
         val bounds = Rect()
         try { node.getBoundsInScreen(bounds) } catch (_: Exception) {}
         if (bounds.width() > 0) lastBounds = bounds
@@ -299,9 +314,13 @@ class ExpansionService : AccessibilityService() {
     }
 
     /** The probe's handler-level write, throttled to one per second. */
-    private fun noteProbe(pkg: String, event: AccessibilityEvent, node: AccessibilityNodeInfo?, textLen: Int) {
+    private fun noteProbe(pkg: String, event: AccessibilityEvent, node: AccessibilityNodeInfo?, textLen: Int, stage: String = "read") {
         val now = System.currentTimeMillis()
-        if (now - prefs.probeAt < 1000) return
+        // Throttled to one write per second, with one exception: a
+        // "read" that completes a "received" written moments earlier
+        // always lands, or the front write would starve the very
+        // reading it exists to announce.
+        if (now - prefs.probeAt < 1000 && !(prefs.probeStage == "received" && stage == "read")) return
         prefs.probeAt = now
         prefs.probePkg = pkg
         prefs.probeType = probeTypeName(event.eventType)
@@ -310,7 +329,7 @@ class ExpansionService : AccessibilityService() {
         prefs.probePayload = try { event.text?.sumOf { it.length } ?: 0 } catch (_: Exception) { 0 }
         prefs.probeText = textLen
         prefs.probeClass = node?.className?.toString() ?: event.className?.toString() ?: ""
-        prefs.probeStage = "read"
+        prefs.probeStage = stage
     }
 
     private fun eventEditNode(event: AccessibilityEvent): AccessibilityNodeInfo? {
