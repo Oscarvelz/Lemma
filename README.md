@@ -20,6 +20,20 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.37: the panels judge the field by its bottom edge
+  (Oscar's photo, 2026-12-22: in the Muse app the suggestion
+  chip landed mid-screen, on the conversation, right at the
+  composer's edge, while other apps placed it normally). The
+  placement rule asked the field's centre whether the field
+  rides high; this app's composer sits at the screen's foot
+  but its node reports a tall area whose centre reads "high",
+  so the chip took the centre. The rule now asks the bottom
+  edge: a field rides high only when its whole body, down to
+  its bottom, sits in the upper half of the screen. A tall
+  report's bottom still tells the truth, because it reaches
+  the screen's foot. Both freeParams and the Assistant's
+  params carry the rule, so every floating window judges the
+  same way.
 - 1.9.36: the suggestions get their own territory (Oscar's
   correction, 2026-12-22, over the 1.9.35 photo: not a tag
   sharing each suggestion's row). The floating list is now

@@ -1235,7 +1235,15 @@ class ExpansionService : AccessibilityService() {
         )
         val b = lastBounds
         val screenH = resources.displayMetrics.heightPixels
-        if (b != null && b.centerY() < screenH / 2) {
+        // The field rides high only when its whole body, down to
+        // its bottom edge, sits in the upper half. Its centre
+        // lied in the Muse app (Oscar's photo, 2026-12-22): the
+        // composer sits at the screen's foot, but the node
+        // reports a tall area whose centre reads "high", so the
+        // chip took the centre and landed on the conversation,
+        // right at the composer's edge. A tall report's bottom
+        // still tells the truth: it reaches the screen's foot.
+        if (b != null && b.bottom <= screenH / 2) {
             lp.gravity = Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL
         } else {
             lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -1251,7 +1259,9 @@ class ExpansionService : AccessibilityService() {
         )
         val b = lastBounds
         val screenH = resources.displayMetrics.heightPixels
-        if (b != null && b.centerY() < screenH / 2) {
+        // The same bottom-edge rule as freeParams: the field is
+        // high only when its bottom edge is in the upper half.
+        if (b != null && b.bottom <= screenH / 2) {
             lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             lp.y = Ui.dp(this, 88)
         } else {
