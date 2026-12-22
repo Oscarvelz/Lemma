@@ -29,6 +29,12 @@ object EngineState {
         connected = false
     }
 
+    /** A real Lemma screen is in front (LemmaApp feeds this from
+     *  the activity lifecycle). Lemma's own overlay windows do not
+     *  count: they are furniture over other apps, not Lemma coming
+     *  forward. */
+    @Volatile var uiForeground: Boolean = false
+
     /** The engine can work: the setting is on AND the service is bound. */
     fun engineOn(ctx: Context): Boolean =
         connected && Persistence.accessibilityEnabled(ctx)

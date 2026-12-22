@@ -216,7 +216,17 @@ class ExpansionService : AccessibilityService() {
             // Only a window change hides them: the assistant's own search
             // field reports its typing under Lemma's package too, and the
             // panel must survive its own keystrokes.
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            // And only while a real Lemma screen is in front (1.9.19):
+            // Lemma's overlay windows carry Lemma's package too, and
+            // adding one reports a window change for it, so this branch
+            // was killing the preview with its own birth, in the same
+            // second, again and again — the flicker under every report
+            // since the first day. An overlay is not a screen;
+            // EngineState.uiForeground, fed by the activity lifecycle,
+            // is the difference.
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                EngineState.uiForeground
+            ) {
                 pvMark = "lemma's own window"
                 hidePreview(); hidePanel()
             }

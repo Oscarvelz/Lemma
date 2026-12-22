@@ -20,6 +20,22 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.19: the card was killing itself by being born. The
+  Preview log's first full reading named it: shown "Wb" at
+  22:52:42 and hidden the same second, cause "lemma's own
+  window", twice in three seconds; shown "Li" and replaced,
+  then three more own-window hides in one second. Lemma's
+  overlay windows carry Lemma's package, and adding one reports
+  a window change for it; the service's own-package branch,
+  written to hide overlays when Lemma's screens come forward,
+  believed that report and removed the card it had just drawn.
+  Every earlier layer (timers, the keyboard's churn, cursor
+  readings) was real and secondary; this was underneath them
+  all, racing, which is why the card sometimes stood and mostly
+  vanished. Now the branch believes a window event only while a
+  real Lemma screen is in front, tracked by an Application
+  lifecycle flag (LemmaApp / EngineState.uiForeground): an
+  overlay is furniture over another app, not Lemma arriving.
 - 1.9.18: the card is pinned to its word, and no timer kills
   it. Oscar's order, after 1.9.17: solve it once and for all,
   help this card stay on my screen. The root defect outlived
