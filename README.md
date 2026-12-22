@@ -20,6 +20,17 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.11: the undo was undoing itself. Oscar: delete after an
+  expansion made the text flicker and come back, everything
+  intact. The mechanism was in the house: the undo restores the
+  before-text, which contains the shortcut and its trigger with
+  the cursor standing right after them, and the text-changed
+  event that restore generates went through the matcher like any
+  typing and expanded again on the spot. The undo state had been
+  cleared before the write, but the matcher never needed it. The
+  restore now leaves a fingerprint (its exact text, for 800 ms)
+  and the matcher swallows that one event whole, on both undo
+  paths (the backspace proof and the chip's tap).
 - 1.9.10: the cursor the node would not name. Oscar's two probe
   photos (2026-12-21, 19:54 and 20:01) cornered the Beeper failure
   by elimination: Beeper's events arrive, its text reads in full

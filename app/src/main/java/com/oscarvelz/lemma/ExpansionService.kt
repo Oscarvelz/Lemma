@@ -54,6 +54,15 @@ class ExpansionService : AccessibilityService() {
     private var pendingTyped: String = ""
     private var lastUndo: UndoState? = null
 
+    // The undo's own echo (1.9.11): restoring the before-text puts the
+    // shortcut and its trigger back in the field, and the text-changed
+    // event that restore generates would match them and expand again
+    // on the spot: the text flickered and returned, leaving everything
+    // intact (Oscar, 2026-12-21). The restore's fingerprint (its exact
+    // text, briefly) is swallowed once by the matcher.
+    private var echoText: String? = null
+    private var echoUntil: Long = 0
+
     private data class UndoState(
         val pkg: String, val beforeText: String, val afterText: String,
         val beforeSel: Int, val at: Long,
@@ -499,6 +508,13 @@ class ExpansionService : AccessibilityService() {
                 probeMerge(pkg, rec)
             }
         }
+        // The undo's own echo is not a typing story: the restore put
+        // this exact text here, and matching it would undo the undo.
+        if (echoText != null) {
+            val isEcho = text == echoText && System.currentTimeMillis() < echoUntil
+            echoText = null
+            if (isEcho) return
+        }
         // Was a trigger just typed after a word?
         if (sel >= 2 && text[sel - 1] in TRIGGERS) {
             val trigger = text[sel - 1]
@@ -922,6 +938,7 @@ class ExpansionService : AccessibilityService() {
             prefs.probeUndo = "fired"
             val r = org.json.JSONObject(); r.put("u", "fired"); probeMerge(u.pkg, r)
             lastUndo = null
+            echoText = u.beforeText; echoUntil = System.currentTimeMillis() + 800
             setText(node, u.beforeText, u.beforeSel)
             return true
         }
@@ -1208,6 +1225,7 @@ class ExpansionService : AccessibilityService() {
         val nodePkg = node.packageName?.toString() ?: ""
         if (nodePkg != u.pkg) return
         if (node.text?.toString() != u.afterText) { lastUndo = null; return }
+        echoText = u.beforeText; echoUntil = System.currentTimeMillis() + 800
         if (setText(node, u.beforeText, u.beforeSel)) lastUndo = null
     }
 
