@@ -303,6 +303,26 @@ object Ui {
         return tv
     }
 
+    /** An explanation: the quiet line that says what the piece below
+     *  it does. It carries its own air, 10dp beneath it toward the
+     *  piece it explains, because a row card brings no top margin of
+     *  its own: until 1.9.31 the Settings explanations were plain
+     *  text laid directly on the row that followed, glued with zero
+     *  air (Oscar's photos, 2026-12-22; wrap law rule 13). */
+    fun explain(parent: ViewGroup, s: String, airAbove: Int = 0): TextView {
+        val tv = TextView(parent.context)
+        tv.text = s
+        tv.textSize = 13f
+        tv.setTextColor(MUTED)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        if (airAbove > 0) lp.topMargin = dp(parent.context, airAbove)
+        lp.bottomMargin = dp(parent.context, 10)
+        parent.addView(tv, lp)
+        return tv
+    }
+
     /** A title with its state dot, aligned on one line. */
     fun statusTitle(parent: ViewGroup, s: String, ok: Boolean): LinearLayout {
         val rowLay = LinearLayout(parent.context)

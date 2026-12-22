@@ -20,6 +20,16 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.31: the Settings explanations breathe. Oscar's photos
+  showed them still glued to the piece below: they were plain
+  text with no margin of their own, and a row card brings no top
+  margin, so the air between an explanation and what it explains
+  was zero (wrap law rule 13, class 23). Explanations are now
+  one helper, Ui.explain, which carries 10dp of air beneath it
+  toward the piece it explains; every Settings explanation goes
+  through it (Appearance, Expansion, Preview, Panels, Safety,
+  Danger, About), and the Where Lemma works line, the same glue
+  in another size, carries the same air above its door.
 - 1.9.30: travel between the shelves (carrying 1.9.29, whose
   first build fell on an unqualified TextView in the new filter
   row). A fast sideways swipe moves to the next or previous

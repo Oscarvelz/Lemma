@@ -27,7 +27,7 @@ class SettingsActivity : Activity() {
 
         val app = Ui.card(root)
         Ui.sectionLabel(app, "Appearance")
-        Ui.text(app, "One geometry, three dresses. The theme reaches every surface, the floating panels included.", 13f, Ui.MUTED)
+        Ui.explain(app, "One geometry, three dresses. The theme reaches every surface, the floating panels included.")
         for (t in Themes.ALL) {
             val active = t.id == prefs.themeId
             val host = Ui.rowCard(app)
@@ -89,16 +89,15 @@ class SettingsActivity : Activity() {
         Ui.switchRow(beh, "Expand instantly, no trigger", prefs.instantDefault) { prefs.instantDefault = it }
         Ui.switchRow(beh, "Expand inside words", prefs.withinWords) { prefs.withinWords = it }
         Ui.switchRow(beh, "Backspace right after undoes", prefs.undoOnBackspace) { prefs.undoOnBackspace = it }
-        Ui.text(
+        Ui.explain(
             beh,
-            "Instant and the trigger can both be on: an instant phrase fires as it is typed; the trigger governs the rest.",
-            13f, Ui.MUTED
+            "Instant and the trigger can both be on: an instant phrase fires as it is typed; the trigger governs the rest."
         )
 
         val prev = Ui.card(root)
         Ui.sectionLabel(prev, "Preview and suggestions")
         Ui.switchRow(prev, "Show the phrase preview while typing", prefs.previewEnabled) { prefs.previewEnabled = it }
-        Ui.text(prev, "The undo offer after an insertion rides in the preview, so this switch governs it too.", 13f, Ui.MUTED)
+        Ui.explain(prev, "The undo offer after an insertion rides in the preview, so this switch governs it too.")
         sliderRow(
             prev, "Preview stays for", "${prefs.previewSeconds} seconds",
             min = 2, max = 12, value = prefs.previewSeconds,
@@ -108,7 +107,7 @@ class SettingsActivity : Activity() {
 
         val panels = Ui.card(root)
         Ui.sectionLabel(panels, "Panels")
-        Ui.text(panels, "Panels float clear of the field, at the top or the centre. This opacity governs them all.", 13f, Ui.MUTED)
+        Ui.explain(panels, "Panels float clear of the field, at the top or the centre. This opacity governs them all.")
         sliderRow(
             panels, "Opacity", "${prefs.overlayOpacity}%",
             min = 50, max = 100, value = prefs.overlayOpacity,
@@ -117,12 +116,15 @@ class SettingsActivity : Activity() {
 
         val sec = Ui.card(root)
         Ui.sectionLabel(sec, "Safety")
-        Ui.text(sec, "Off is the safe choice: shortcuts never expand where a password is being typed.", 13f, Ui.MUTED)
+        Ui.explain(sec, "Off is the safe choice: shortcuts never expand where a password is being typed.")
         Ui.switchRow(sec, "Work in password fields", prefs.workInPasswords) { prefs.workInPasswords = it }
 
         val apps = Ui.card(root)
         Ui.sectionLabel(apps, "Where Lemma works")
         whereLine = Ui.text(apps, "", 14f, Ui.MUTED)
+        // The same glue as the explanations: this line describes the
+        // door under it and carried no air of its own.
+        (whereLine?.layoutParams as? LinearLayout.LayoutParams)?.let { it.bottomMargin = Ui.dp(this, 10) }
         Ui.navRow(apps, "Choose the apps") { startActivity(Intent(this, AppFilterActivity::class.java)) }
 
         val library = Ui.card(root)
@@ -150,7 +152,7 @@ class SettingsActivity : Activity() {
         }
         val danger = Ui.card(root, gapBefore = 12)
         Ui.sectionLabel(danger, "Danger", Ui.RED_SOFT)
-        Ui.text(danger, "Remove every phrase, list, action and image. The settings stay. There is no undo.", 13f, Ui.MUTED)
+        Ui.explain(danger, "Remove every phrase, list, action and image. The settings stay. There is no undo.")
         Ui.dangerButton(danger, "Remove all of them") {
             val n = db.count()
             Ui.confirm(
@@ -171,10 +173,10 @@ class SettingsActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         } catch (_: Exception) { "" }
         Ui.text(about, "Lemma $version", 15f, Ui.TEXT, bold = true)
-        Ui.text(
+        Ui.explain(
             about,
             "Text expansion that stays on your phone. No account, no Internet, no ads: the app does not even hold the Internet permission.",
-            13f, Ui.MUTED
+            airAbove = 4
         )
     }
 
