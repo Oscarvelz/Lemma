@@ -20,6 +20,17 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.35: a suggestion says it is one (Oscar's order, 2026-12-22,
+  over his photo of the window: he typed "Ho", the exact command
+  and a subsequence guess at "Shortcut" wore the same face, and
+  "Shortcut → Phrase" read as a header, not as an offer). The
+  suggestion list now knows the word that was typed: the record
+  whose shortcut is that very word is the command itself and
+  wears no tag; every other row carries a quiet muted
+  "Suggestion" tag at its right, before its doors, so a guess
+  never wears the command's face. The tag travels through the
+  window's editor and the delete confirmation and back, so the
+  list a door returns to is labelled the same as the one left.
 - 1.9.34: the shortest command is the user's choice (Oscar's
   decision, 2026-12-22, carrying 1.9.33). Settings, in the
   Expansion card, gains "Shortest command: 1 character / 2

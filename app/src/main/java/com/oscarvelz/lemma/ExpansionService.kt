@@ -1353,7 +1353,7 @@ class ExpansionService : AccessibilityService() {
             if (p.kind != 1) {
                 val family = suggestions(tWord, prefs.suggestionMax).filter { it.id != p.id }
                 if (family.isNotEmpty()) {
-                    showSuggestionList(listOf(p) + family)
+                    showSuggestionList(listOf(p) + family, tWord)
                     return@OnClickListener
                 }
             }
@@ -1483,8 +1483,8 @@ class ExpansionService : AccessibilityService() {
         val noun = if (matches.size == 1) "shortcut" else "shortcuts"
         val tv = row("${matches.size} $noun for “$word”", 15f, bold = true)
         tv.setTextColor(Ui.GOLD)
-        tv.setOnClickListener { showSuggestionList(matches) }
-        lay.setOnClickListener { showSuggestionList(matches) }
+        tv.setOnClickListener { showSuggestionList(matches, word) }
+        lay.setOnClickListener { showSuggestionList(matches, word) }
         lay.addView(tv)
         if (!addOverlay(lay, freeParams())) return
         previewView = lay
@@ -1516,6 +1516,7 @@ class ExpansionService : AccessibilityService() {
         records: List<Phrase>? = null,
         onEditRecord: ((Phrase) -> Unit)? = null,
         onDeleteRecord: ((Phrase) -> Unit)? = null,
+        itemTags: List<String?>? = null,
         onPick: (Int) -> Unit
     ) {
         hidePanel(); hidePreview()
@@ -1546,6 +1547,25 @@ class ExpansionService : AccessibilityService() {
                 host.gravity = android.view.Gravity.CENTER_VERTICAL
                 tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 host.addView(tv)
+                val tag = itemTags?.getOrNull(i)
+                if (tag != null) {
+                    // A row that is a guess says so (Oscar's order,
+                    // 2026-12-22, over his own photo: the exact
+                    // command and a near match wore the same face,
+                    // and "Shortcut → Phrase" read as a header, not
+                    // as a suggestion). The tag is quiet text, not a
+                    // pill: the name stays the row's voice.
+                    val tagView = row(tag, 11f)
+                    tagView.setTextColor(Ui.MUTED)
+                    val tagLp = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    tagLp.leftMargin = Ui.dp(this, 8)
+                    tagLp.rightMargin = Ui.dp(this, 2)
+                    tagView.layoutParams = tagLp
+                    host.addView(tagView)
+                }
                 host.addView(iconButton(R.drawable.ic_edit, "Edit ${rec.shortcut}") { onEditRecord?.invoke(rec) })
                 host.addView(iconButton(R.drawable.ic_trash, "Delete ${rec.shortcut}") { onDeleteRecord?.invoke(rec) })
                 inner.addView(host)
@@ -1607,15 +1627,23 @@ class ExpansionService : AccessibilityService() {
         else -> "${p.shortcut}  →  ${ellip(p.phrase, 50)}"
     }
 
-    private fun showSuggestionList(matches: List<Phrase>) {
+    private fun showSuggestionList(matches: List<Phrase>, typed: String = "") {
         ensureBook()
         val items = matches.map { suggestionLabel(it) }
+        // The record whose shortcut is the very word typed is the
+        // command itself and wears no tag; every other row in this
+        // list is a near match, and says "Suggestion" in quiet
+        // text, so a guess never wears the command's face.
+        val tags = matches.map { p ->
+            if (typed.isNotEmpty() && p.shortcut.equals(typed, ignoreCase = true)) null else "Suggestion"
+        }
         showPanel(
             "Suggestions", items,
             onLongPick = { i -> openEditor(matches[i]) },
             records = matches,
-            onEditRecord = { p -> showRecordEditor(p, matches) },
-            onDeleteRecord = { p -> showDeleteConfirm(p, matches) }
+            onEditRecord = { p -> showRecordEditor(p, matches, typed) },
+            onDeleteRecord = { p -> showDeleteConfirm(p, matches, typed) },
+            itemTags = tags
         ) { i ->
             val node = focusedEditNode(curPkg) ?: return@showPanel
             val pkg = node.packageName?.toString() ?: return@showPanel
@@ -1646,7 +1674,7 @@ class ExpansionService : AccessibilityService() {
      *  returns to the list untouched; Delete removes the record
      *  and the list reopens without it, or closes on a word when
      *  nothing remains. */
-    private fun showDeleteConfirm(p: Phrase, matches: List<Phrase>) {
+    private fun showDeleteConfirm(p: Phrase, matches: List<Phrase>, typed: String = "") {
         hidePanel(); hidePreview()
         val lay = card()
         lay.addView(row("Delete “${p.shortcut}”?", 15f, bold = true).apply { setTextColor(Ui.GOLD) })
@@ -1659,7 +1687,7 @@ class ExpansionService : AccessibilityService() {
         cancel.gravity = android.view.Gravity.CENTER
         pressableRow(cancel)
         cancel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        cancel.setOnClickListener { showSuggestionList(matches) }
+        cancel.setOnClickListener { showSuggestionList(matches, typed) }
         buttons.addView(cancel)
         val del = row("Delete", 14f, bold = true)
         del.setTextColor(Ui.RED_SOFT)
@@ -1672,7 +1700,7 @@ class ExpansionService : AccessibilityService() {
             ensureBook()
             val rest = matches.filter { it.id != p.id }
             if (rest.isEmpty()) showPanelMessage("Deleted", "“${p.shortcut}” is gone.")
-            else showSuggestionList(rest)
+            else showSuggestionList(rest, typed)
         }
         buttons.addView(del)
         lay.addView(buttons)
@@ -1688,7 +1716,7 @@ class ExpansionService : AccessibilityService() {
      *  stays one hold away on the same row. The window takes
      *  focus, as the assistant's does, so the fields can be typed
      *  in; typing keeps the panel alive. */
-    private fun showRecordEditor(p: Phrase, matches: List<Phrase>) {
+    private fun showRecordEditor(p: Phrase, matches: List<Phrase>, typed: String = "") {
         hidePanel(); hidePreview()
         val lay = card()
         lay.addView(row("Edit", 15f, bold = true).apply { setTextColor(Ui.GOLD) })
@@ -1760,7 +1788,7 @@ class ExpansionService : AccessibilityService() {
         cancel.gravity = android.view.Gravity.CENTER
         pressableRow(cancel)
         cancel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        cancel.setOnClickListener { showSuggestionList(matches) }
+        cancel.setOnClickListener { showSuggestionList(matches, typed) }
         buttons.addView(cancel)
         val save = row("Save", 14f, bold = true)
         save.setTextColor(Ui.GOLD)
@@ -1798,7 +1826,7 @@ class ExpansionService : AccessibilityService() {
                         }
                     }
                     ensureBook()
-                    showSuggestionList(matches.map { if (it.id == p.id) updated else it })
+                    showSuggestionList(matches.map { if (it.id == p.id) updated else it }, typed)
                 }
             }
         }
