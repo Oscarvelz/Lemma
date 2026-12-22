@@ -20,6 +20,18 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.30: travel between the shelves (carrying 1.9.29, whose
+  first build fell on an unqualified TextView in the new filter
+  row). A fast sideways swipe moves to the next or previous
+  shelf, and the shelves form a loop: past Clipboard comes
+  Phrases again, and before Phrases, Clipboard. The detector
+  only reports and never eats a touch, so scrolling, taps and
+  holds keep their behaviour; swipes that start on the search
+  field stay with the field. The change of shelf is no longer a
+  hard cut: the creation door and the library card settle in
+  from the side of travel with a short slide and fade, while
+  the header stands still, and a system reduced-motion setting
+  stills the travel entirely.
 - 1.9.29: two form orders from Oscar's photos. (1) On Home the
   search stands first and the category selector below it, and
   the pair stops looking like twin flat slabs: the search keeps

@@ -103,6 +103,32 @@ class MainActivity : Activity() {
         outer.addView(barBox)
         setContentView(outer)
 
+        // A fast sideways swipe travels between shelves, in a loop
+        // (Oscar's order, 2026-12-22): left for the next shelf,
+        // right for the previous, and the ends wrap. The detector
+        // only reports; it never eats a touch, so scrolling, taps
+        // and holds keep their own behaviour.
+        val swiper = android.view.GestureDetector(
+            this,
+            object : android.view.GestureDetector.SimpleOnGestureListener() {
+                override fun onFling(
+                    e1: android.view.MotionEvent?, e2: android.view.MotionEvent,
+                    velocityX: Float, velocityY: Float
+                ): Boolean {
+                    if (kotlin.math.abs(velocityX) < kotlin.math.abs(velocityY) * 1.2f) return false
+                    if (kotlin.math.abs(velocityX) < 700f) return false
+                    if (velocityX < 0) goToTab(tab + 1, 1) else goToTab(tab - 1, -1)
+                    return false
+                }
+            }
+        )
+        val swipeListener = android.view.View.OnTouchListener { _, ev ->
+            try { swiper.onTouchEvent(ev) } catch (_: Exception) {}
+            false
+        }
+        scroll.setOnTouchListener(swipeListener)
+        barBox.setOnTouchListener(swipeListener)
+
         // Header: the medallion, the name, and one status line. It is
         // rendered by renderHeader() and re-rendered on every resume, so
         // the state it shows is the live one, never a photograph taken
@@ -201,16 +227,54 @@ class MainActivity : Activity() {
             llp.topMargin = Ui.dp(this, 3)
             cell.addView(label, llp)
             cell.setOnClickListener {
-                if (tab != i) {
-                    tab = i
-                    shownCount = PAGE
-                    refreshList()
-                }
+                if (tab != i) goToTab(i, if (i > tab) 1 else -1)
             }
             cells.add(cell)
             barBox.addView(cell)
         }
         tabCells = cells
+    }
+
+    /**
+     * Travel to a shelf, wrapping at the ends: the shelves form a
+     * loop, so the next shelf after Clipboard is Phrases again.
+     * [dir] is the side the new shelf enters from, +1 when travel
+     * moves forward through the loop, -1 when it moves back.
+     */
+    private fun goToTab(next: Int, dir: Int) {
+        val target = ((next % 4) + 4) % 4
+        if (target == tab) return
+        tab = target
+        shownCount = PAGE
+        refreshList()
+        animateShelf(dir)
+    }
+
+    /**
+     * The shelf settles in from the side of travel instead of
+     * cutting hard: a short slide with a fade, on the creation
+     * door and the library card together. The header and the
+     * setup card stand still; they are not part of the shelf.
+     */
+    private fun animateShelf(dir: Int) {
+        val scale = try {
+            android.provider.Settings.Global.getFloat(
+                contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+            )
+        } catch (_: Exception) { 1f }
+        if (scale == 0f) return
+        val card = listBox?.parent as? View
+        for (v in listOfNotNull(createBox, card)) {
+            v.animate().cancel()
+            v.translationX = dir * Ui.dp(this, 56).toFloat()
+            v.alpha = 0f
+            v.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setDuration(190)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
+        }
     }
 
     private fun renderTabs() {
@@ -793,13 +857,13 @@ class MainActivity : Activity() {
         val tlp = LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20))
         tlp.rightMargin = Ui.dp(this, 10)
         host.addView(tag, tlp)
-        val label = TextView(this)
+        val label = android.widget.TextView(this)
         label.text = "Category: $current"
         label.textSize = 15f
         label.setTextColor(Ui.TEXT)
         label.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         host.addView(label)
-        val chev = TextView(this)
+        val chev = android.widget.TextView(this)
         chev.text = "›"
         chev.textSize = 20f
         chev.setTextColor(Ui.GOLD)
