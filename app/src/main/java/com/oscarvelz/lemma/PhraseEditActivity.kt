@@ -46,11 +46,13 @@ class PhraseEditActivity : Activity() {
     private val redoButtons = ArrayList<ImageView>()
 
     private inner class FieldHistory(val field: EditText) {
-        private data class State(val text: String, val start: Int, val end: Int)
-        private val undoStack = ArrayDeque<State>()
-        private val redoStack = ArrayDeque<State>()
+        // A state is (text, selection start, selection end). A
+        // Triple, not a data class: Kotlin forbids a nested class
+        // inside an inner class, as the 1.9.27 build taught.
+        private val undoStack = ArrayDeque<Triple<String, Int, Int>>()
+        private val redoStack = ArrayDeque<Triple<String, Int, Int>>()
         private var restoring = false
-        private var pendingPre: State? = null
+        private var pendingPre: Triple<String, Int, Int>? = null
         private var lastEditAt = 0L
 
         val canUndo: Boolean get() = undoStack.isNotEmpty()
@@ -60,7 +62,7 @@ class PhraseEditActivity : Activity() {
             field.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
                     if (!restoring) {
-                        pendingPre = State(field.text.toString(), field.selectionStart, field.selectionEnd)
+                        pendingPre = Triple(field.text.toString(), field.selectionStart, field.selectionEnd)
                     }
                 }
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -89,13 +91,13 @@ class PhraseEditActivity : Activity() {
             }
         }
 
-        private fun current() = State(field.text.toString(), field.selectionStart, field.selectionEnd)
+        private fun current() = Triple(field.text.toString(), field.selectionStart, field.selectionEnd)
 
-        private fun restore(st: State) {
+        private fun restore(st: Triple<String, Int, Int>) {
             restoring = true
-            field.setText(st.text)
-            val a = st.start.coerceIn(0, st.text.length)
-            val b = st.end.coerceIn(0, st.text.length)
+            field.setText(st.first)
+            val a = st.second.coerceIn(0, st.first.length)
+            val b = st.third.coerceIn(0, st.first.length)
             try { field.setSelection(a, b) } catch (_: Exception) {}
             restoring = false
             refreshArrows()
