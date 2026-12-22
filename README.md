@@ -20,6 +20,24 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.33: the floating window keeps its own house (Oscar's
+  order, from a photo of the Suggestions panel standing over
+  his chat). Every row of the suggestion list, the family list
+  included, now carries two doors at its right: a pencil and a
+  trash can. The trash stands behind a confirmation window of
+  its own, as he required: Cancel returns to the list
+  untouched, Delete removes the record and the list reopens
+  without it. The pencil opens the record's editor inside the
+  window itself: shortcut and text, a list's items or an
+  action's steps, one per line, validated like the app's own
+  editors (the shortcut rule, no clash with a standing record,
+  no empty phrase), saved to the book in place, and the list
+  reopens showing the change. The window takes focus for the
+  editing, as the assistant's does, and typing keeps it alive.
+  An image record renames its shortcut here; its picture still
+  changes in the app. Category and the per-phrase overrides
+  stay with the full editor, which a hold on the same row
+  still opens.
 - 1.9.32: three orders from Oscar's morning photos (carrying
   1.9.31). (1) The looping swipe between the shelves is gone:
   it shipped in 1.9.30 and he removed it the same morning, "I

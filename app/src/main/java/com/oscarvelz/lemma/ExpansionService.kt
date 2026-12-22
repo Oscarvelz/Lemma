@@ -1167,6 +1167,27 @@ class ExpansionService : AccessibilityService() {
         return if (flat.length > max) flat.take(max) + "…" else flat
     }
 
+    /** A small icon door: the glyph at 20dp inside a 40dp touch
+     *  host, tinted quiet. The danger of the trash lives in its
+     *  confirmation, not in a red glyph shouting from every row. */
+    private fun iconButton(res: Int, desc: String, onClick: () -> Unit): View {
+        val iv = android.widget.ImageView(this)
+        try { iv.setImageResource(res) } catch (_: Exception) {}
+        iv.setColorFilter(Ui.MUTED, android.graphics.PorterDuff.Mode.SRC_IN)
+        iv.contentDescription = desc
+        iv.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10))
+        iv.layoutParams = LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40))
+        val pressed = GradientDrawable()
+        pressed.setColor(Ui.pressedTintOf(Ui.GOLD))
+        pressed.cornerRadius = Ui.dp(this, 8).toFloat()
+        val states = android.graphics.drawable.StateListDrawable()
+        states.addState(intArrayOf(android.R.attr.state_pressed), pressed)
+        states.addState(intArrayOf(), android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        iv.background = states
+        iv.setOnClickListener { onClick() }
+        return iv
+    }
+
     /** A panel row answers the finger too: a pressed tint, like the app's rows. */
     private fun pressableRow(tv: TextView) {
         val pressed = GradientDrawable()
@@ -1486,6 +1507,9 @@ class ExpansionService : AccessibilityService() {
     private fun showPanel(
         title: String, items: List<String>,
         onLongPick: ((Int) -> Unit)? = null,
+        records: List<Phrase>? = null,
+        onEditRecord: ((Phrase) -> Unit)? = null,
+        onDeleteRecord: ((Phrase) -> Unit)? = null,
         onPick: (Int) -> Unit
     ) {
         hidePanel(); hidePreview()
@@ -1501,7 +1525,25 @@ class ExpansionService : AccessibilityService() {
             if (onLongPick != null) {
                 tv.setOnLongClickListener { hidePanel(); onLongPick(i); true }
             }
-            inner.addView(tv)
+            val rec = records?.getOrNull(i)
+            if (rec == null) {
+                inner.addView(tv)
+            } else {
+                // A row that names a record carries the record's own
+                // doors at its right (Oscar's order, 2026-12-22):
+                // edit it here, or delete it from here behind a
+                // confirmation, without opening the app. The row
+                // itself still picks; a hold still opens the app's
+                // full editor.
+                val host = LinearLayout(this)
+                host.orientation = LinearLayout.HORIZONTAL
+                host.gravity = android.view.Gravity.CENTER_VERTICAL
+                tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                host.addView(tv)
+                host.addView(iconButton(R.drawable.ic_edit, "Edit ${rec.shortcut}") { onEditRecord?.invoke(rec) })
+                host.addView(iconButton(R.drawable.ic_trash, "Delete ${rec.shortcut}") { onDeleteRecord?.invoke(rec) })
+                inner.addView(host)
+            }
         }
         scroll.addView(inner)
         scroll.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 280))
@@ -1551,16 +1593,24 @@ class ExpansionService : AccessibilityService() {
         try { startActivity(i) } catch (_: Exception) { }
     }
 
+    /** The one-line name a record wears in the floating lists. */
+    private fun suggestionLabel(p: Phrase): String = when (p.kind) {
+        1 -> "${p.shortcut}  ·  list · ${bookListCounts[p.id] ?: 0}"
+        2 -> "${p.shortcut}  ·  action · ${Actions.decode(p.phrase).size} steps"
+        3 -> "${p.shortcut}  ·  image"
+        else -> "${p.shortcut}  →  ${ellip(p.phrase, 50)}"
+    }
+
     private fun showSuggestionList(matches: List<Phrase>) {
-        val items = matches.map {
-            when (it.kind) {
-                1 -> "${it.shortcut}  ·  list · ${bookListCounts[it.id] ?: 0}"
-                2 -> "${it.shortcut}  ·  action · ${Actions.decode(it.phrase).size} steps"
-                3 -> "${it.shortcut}  ·  image"
-                else -> "${it.shortcut}  →  ${ellip(it.phrase, 50)}"
-            }
-        }
-        showPanel("Suggestions", items, onLongPick = { i -> openEditor(matches[i]) }) { i ->
+        ensureBook()
+        val items = matches.map { suggestionLabel(it) }
+        showPanel(
+            "Suggestions", items,
+            onLongPick = { i -> openEditor(matches[i]) },
+            records = matches,
+            onEditRecord = { p -> showRecordEditor(p, matches) },
+            onDeleteRecord = { p -> showDeleteConfirm(p, matches) }
+        ) { i ->
             val node = focusedEditNode(curPkg) ?: return@showPanel
             val pkg = node.packageName?.toString() ?: return@showPanel
             val text = node.text?.toString() ?: return@showPanel
@@ -1582,6 +1632,182 @@ class ExpansionService : AccessibilityService() {
                 else expand(node, p, w2, s2, e2, null, pkg, text)
             }
         }
+    }
+
+    /** The confirmation the trash door stands behind (Oscar's
+     *  order, 2026-12-22: delete from the window itself, "detrás
+     *  de una ventana de confirmación por supuesto"). Cancel
+     *  returns to the list untouched; Delete removes the record
+     *  and the list reopens without it, or closes on a word when
+     *  nothing remains. */
+    private fun showDeleteConfirm(p: Phrase, matches: List<Phrase>) {
+        hidePanel(); hidePreview()
+        val lay = card()
+        lay.addView(row("Delete “${p.shortcut}”?", 15f, bold = true).apply { setTextColor(Ui.GOLD) })
+        lay.addView(row(suggestionLabel(p), 14f))
+        sep(lay)
+        val buttons = LinearLayout(this)
+        buttons.orientation = LinearLayout.HORIZONTAL
+        val cancel = row("Cancel", 14f)
+        cancel.setTextColor(Ui.MUTED)
+        cancel.gravity = android.view.Gravity.CENTER
+        pressableRow(cancel)
+        cancel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        cancel.setOnClickListener { showSuggestionList(matches) }
+        buttons.addView(cancel)
+        val del = row("Delete", 14f, bold = true)
+        del.setTextColor(Ui.RED_SOFT)
+        del.gravity = android.view.Gravity.CENTER
+        pressableRow(del)
+        del.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        del.setOnClickListener {
+            if (p.kind == 3) Images.delete(this, p.phrase)
+            db.delete(p.id)
+            ensureBook()
+            val rest = matches.filter { it.id != p.id }
+            if (rest.isEmpty()) showPanelMessage("Deleted", "“${p.shortcut}” is gone.")
+            else showSuggestionList(rest)
+        }
+        buttons.addView(del)
+        lay.addView(buttons)
+        if (!addOverlay(lay, freeParams())) return
+        panelView = lay
+        schedulePanelHide()
+    }
+
+    /** The record's editor, in the window itself (Oscar's order,
+     *  2026-12-22): the working core, the shortcut and the text,
+     *  items or steps, edited and saved without opening the app.
+     *  The full editor, with category and per-phrase overrides,
+     *  stays one hold away on the same row. The window takes
+     *  focus, as the assistant's does, so the fields can be typed
+     *  in; typing keeps the panel alive. */
+    private fun showRecordEditor(p: Phrase, matches: List<Phrase>) {
+        hidePanel(); hidePreview()
+        val lay = card()
+        lay.addView(row("Edit", 15f, bold = true).apply { setTextColor(Ui.GOLD) })
+        fun fieldLabel(s: String) {
+            val tv = row(s, 12f)
+            tv.setTextColor(Ui.MUTED)
+            tv.setPadding(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 2))
+            lay.addView(tv)
+        }
+        fun field(text: String, single: Boolean): EditText {
+            val et = EditText(this)
+            et.setText(text)
+            et.setTextColor(Ui.TEXT)
+            et.setHintTextColor(Ui.MUTED)
+            et.textSize = 15f
+            val bg = GradientDrawable()
+            bg.setColor(Ui.SUNKEN)
+            bg.cornerRadius = Ui.dp(this, 12).toFloat()
+            bg.setStroke(Ui.dp(this, 1), Ui.STROKE)
+            et.background = bg
+            et.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10))
+            if (single) {
+                et.isSingleLine = true
+            } else {
+                et.minLines = 3
+                et.maxLines = 6
+                et.gravity = android.view.Gravity.TOP
+                et.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            }
+            lay.addView(et)
+            return et
+        }
+        fieldLabel("Shortcut")
+        val scField = field(p.shortcut, single = true)
+        var bodyField: EditText? = null
+        when (p.kind) {
+            3 -> {
+                val note = row("The picture itself changes in the app; here you rename its shortcut.", 13f)
+                note.setTextColor(Ui.MUTED)
+                lay.addView(note)
+            }
+            1 -> {
+                fieldLabel("Items, one per line")
+                bodyField = field(db.listItems(p.id).joinToString("\n"), single = false)
+            }
+            2 -> {
+                fieldLabel("Steps, one per line")
+                bodyField = field(p.phrase, single = false)
+            }
+            else -> {
+                fieldLabel("Phrase")
+                bodyField = field(p.phrase, single = false)
+            }
+        }
+        val error = row("", 13f)
+        error.setTextColor(Ui.RED_SOFT)
+        error.visibility = View.GONE
+        lay.addView(error)
+        fun fail(msg: String) {
+            error.text = msg
+            error.visibility = View.VISIBLE
+        }
+        sep(lay)
+        val buttons = LinearLayout(this)
+        buttons.orientation = LinearLayout.HORIZONTAL
+        val cancel = row("Cancel", 14f)
+        cancel.setTextColor(Ui.MUTED)
+        cancel.gravity = android.view.Gravity.CENTER
+        pressableRow(cancel)
+        cancel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        cancel.setOnClickListener { showSuggestionList(matches) }
+        buttons.addView(cancel)
+        val save = row("Save", 14f, bold = true)
+        save.setTextColor(Ui.GOLD)
+        save.gravity = android.view.Gravity.CENTER
+        pressableRow(save)
+        save.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        save.setOnClickListener {
+            val sc = scField.text.toString().trim()
+            val body = bodyField?.text?.toString() ?: p.phrase
+            val clash = if (ShortcutRule.valid(sc)) db.findByShortcut(sc) else null
+            when {
+                !ShortcutRule.valid(sc) -> fail(ShortcutRule.MESSAGE)
+                clash != null && clash.id != p.id -> fail("“$sc” already exists.")
+                p.kind == 0 && body.isBlank() -> fail("The phrase is empty.")
+                p.kind == 2 && body.isBlank() -> fail("The steps are empty.")
+                else -> {
+                    val updated: Phrase = when (p.kind) {
+                        1 -> {
+                            val items = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                            val copy = p.copy(shortcut = sc)
+                            db.saveWithItems(copy, items)
+                            copy
+                        }
+                        3 -> {
+                            val copy = p.copy(shortcut = sc)
+                            db.save(copy)
+                            copy
+                        }
+                        else -> {
+                            val copy = p.copy(shortcut = sc, phrase = body)
+                            db.save(copy)
+                            copy
+                        }
+                    }
+                    ensureBook()
+                    showSuggestionList(matches.map { if (it.id == p.id) updated else it })
+                }
+            }
+        }
+        buttons.addView(save)
+        lay.addView(buttons)
+        if (!addOverlay(lay, assistantParams())) return
+        panelView = lay
+        schedulePanelHide()
+        val watcher = object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) { schedulePanelHide() }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        }
+        scField.addTextChangedListener(watcher)
+        bodyField?.addTextChangedListener(watcher)
+        scField.requestFocus()
+        try { scField.setSelection(scField.text.length) } catch (_: Exception) {}
     }
 
     private fun showChooser(
