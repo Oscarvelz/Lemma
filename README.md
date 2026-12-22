@@ -20,6 +20,21 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.13: the preview takes the free side of the screen. Oscar
+  confirmed the undo cured ("It worked muse! I could undo the
+  order") and photographed the remaining eyesore: the expansion
+  preview for "Wb" drawn over the keyboard's own strip, the
+  keyboard painting through it, unreadable. The anchored
+  placement measured the room below the field against the whole
+  screen height, so the keyboard counted as room and the preview
+  landed inside it. Placement now reads the field's place on the
+  screen: a field whose bottom sits in the lower half has the
+  keyboard below it, so the panel goes above the field, lifted
+  by its own measured height; a field riding high keeps the
+  room below. The preview, the undo chip, the suggestion chip
+  and the message panel all anchor this way. This is the wrap
+  law's class 24 (a panel over the work) applied to the preview
+  family, as the assistant was in 1.9.1.
 - 1.9.12: the echo had more than one voice, and the chip learns
   manners. Oscar, testing 1.9.11: delete still brought the
   expansion back, and he asked whether a setting protects it.

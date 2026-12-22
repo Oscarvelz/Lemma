@@ -1110,7 +1110,7 @@ class ExpansionService : AccessibilityService() {
         return (screen - Ui.dp(this, 32)).coerceAtLeast(Ui.dp(this, 200))
     }
 
-    private fun overlayParams(width: Int, focusable: Boolean, anchorToField: Boolean = false): WindowManager.LayoutParams {
+    private fun overlayParams(width: Int, focusable: Boolean, anchorToField: Boolean = false, viewHeight: Int = 0): WindowManager.LayoutParams {
         val type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         val flags = if (focusable) 0 else
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -1118,13 +1118,22 @@ class ExpansionService : AccessibilityService() {
         val position = if (::prefs.isInitialized) prefs.overlayPosition else 0
         val b = lastBounds
         if (anchorToField && position == 0 && b != null) {
-            // Next to the field being typed in: below it when there is room,
-            // above it when the keyboard is in the way.
+            // Next to the field being typed in, on the side that is
+            // actually free (1.9.13). The old test measured the room
+            // below against the whole screen height, and the keyboard
+            // counted as room: the preview landed on the keyboard's
+            // own strip and the keyboard drew over it, unreadable
+            // (Oscar's photo, 2026-12-21). A field whose bottom sits
+            // in the screen's lower half has the keyboard below it,
+            // so the panel goes above the field, lifted by its own
+            // measured height; a field riding high, as in search
+            // bars, keeps the room below.
             val screenH = resources.displayMetrics.heightPixels
             lp.gravity = Gravity.TOP or Gravity.START
             lp.x = b.left.coerceAtLeast(0)
-            lp.y = if (b.bottom + Ui.dp(this, 200) < screenH) b.bottom + Ui.dp(this, 8)
-                   else (b.top - Ui.dp(this, 84)).coerceAtLeast(0)
+            val h = if (viewHeight > 0) viewHeight else Ui.dp(this, 84)
+            lp.y = if (b.bottom <= screenH / 2) b.bottom + Ui.dp(this, 8)
+                   else (b.top - h - Ui.dp(this, 8)).coerceAtLeast(Ui.dp(this, 8))
             return lp
         }
         when (position) {
@@ -1159,6 +1168,18 @@ class ExpansionService : AccessibilityService() {
     }
 
     /** A window that could not be shown is a fact Survival must confess. */
+    /** The built layout's real height, measured against the usable
+     *  width, so an anchored panel can be lifted exactly its own
+     *  height above the field. */
+    private fun measuredHeight(v: View): Int {
+        val w = resources.displayMetrics.widthPixels - Ui.dp(this, 32)
+        v.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        return v.measuredHeight
+    }
+
     private fun addOverlay(view: View, lp: WindowManager.LayoutParams): Boolean {
         return try {
             wm?.addView(view, lp)
@@ -1198,7 +1219,7 @@ class ExpansionService : AccessibilityService() {
             }
         }
         lay.addView(tv)
-        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true))) return
+        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
         previewView = lay
         schedulePreviewHide()
     }
@@ -1237,7 +1258,7 @@ class ExpansionService : AccessibilityService() {
         tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener { undoNow() }
         lay.addView(tv)
-        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true))) return
+        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
         previewView = lay
         schedulePreviewHide()
     }
@@ -1282,7 +1303,7 @@ class ExpansionService : AccessibilityService() {
         tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener { showSuggestionList(matches) }
         lay.addView(tv)
-        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true))) return
+        if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
         previewView = lay
         scheduleChipHide()
     }
@@ -1345,7 +1366,7 @@ class ExpansionService : AccessibilityService() {
         close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
-        if (!addOverlay(lay, overlayParams(panelWidth(), false, anchorToField = true))) return
+        if (!addOverlay(lay, overlayParams(panelWidth(), false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
         panelView = lay
         schedulePanelHide()
     }
