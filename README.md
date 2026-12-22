@@ -20,6 +20,22 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.24: the icon steps back, and the explanations learn
+  brevity. (1) The 1.9.23 icon cure rides in this version: the
+  adaptive foreground carries his medallion at 76% of the canvas
+  on his own ground colour, measured radius 136.6 against the
+  144 every circular mask guarantees, so the outline is no
+  longer clipped. (2) Oscar, on the 1.9.22 screenshots: the two
+  editor explanations were glued to what followed them, and
+  both said in many words what fits in few; brevity is part of
+  the wrap law and it was not being applied. Both texts are cut
+  to about half (Variables: the chips' own lines already name
+  what each token names, so the explanation no longer repeats
+  the list; This phrase only: one sentence) and each now
+  carries 10dp of air beneath it. (3) The Variables grid: a
+  token never wraps now; long tokens step down in size instead
+  of breaking mid-word and towering over their row, and the
+  longest description is shortened to fit its line.
 - 1.9.23: the medallion steps back inside the mask. Oscar's
   launcher photo showed the new icon's outline clipped at the
   sides: adaptive icons are zoomed and masked by the launcher,

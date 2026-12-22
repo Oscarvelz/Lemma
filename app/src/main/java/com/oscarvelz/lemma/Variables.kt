@@ -27,7 +27,7 @@ object Variables {
                 "{datetime}" to "Date and time",
                 "{date:MM/dd/yyyy}" to "Date, your own format",
                 "{time:h:mm a}" to "Time, your own format",
-                "{datetime:EEE, MMM d}" to "Date and time, your own format",
+                "{datetime:EEE, MMM d}" to "Custom date and time",
                 "{day}" to "Day of month, ${cal.get(Calendar.DAY_OF_MONTH)}",
                 "{dayname}" to "Day name, ${fmt("EEEE")}",
                 "{dayshort}" to "Day name, short",

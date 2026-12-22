@@ -151,11 +151,20 @@ class PhraseEditActivity : Activity() {
         // not show what it was, and without something to read he
         // could not know what the tokens do). One short explanation,
         // then the grid.
-        Ui.text(
+        // Short, and with air under it (Oscar, 2026-12-21: the first
+        // version said the same in twice the words and sat glued to
+        // the grid; brevity and breathing are both the wrap law).
+        // The chips' own small lines name what each token names, so
+        // the explanation does not have to.
+        val varsHelp = Ui.text(
             varsCard,
-            "Tap one to put it in the phrase. When the phrase expands, it is replaced by what it names: the date and time of that moment, what is on the clipboard, or where the cursor lands. The small line under each one is today's example.",
+            "Tap one to insert it. When the phrase expands, the token is replaced by what it names. The small line under each is today's example.",
             13f, Ui.MUTED
         )
+        (varsHelp.layoutParams as? LinearLayout.LayoutParams)?.let {
+            it.bottomMargin = Ui.dp(this, 10)
+            varsHelp.layoutParams = it
+        }
         for (pair in Variables.TOKENS.chunked(2)) {
             val rowLay = LinearLayout(this)
             rowLay.orientation = LinearLayout.HORIZONTAL
@@ -173,7 +182,16 @@ class PhraseEditActivity : Activity() {
                 chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8))
                 val t1 = TextView(this)
                 t1.text = token
-                t1.textSize = 13f
+                // A token never wraps (Oscar's grid photo, 2026-12-21:
+                // the two format tokens broke mid-word and their row
+                // towered over the rest). Long tokens step down in
+                // size instead, and the whole grid keeps one rhythm.
+                t1.setSingleLine(true)
+                t1.textSize = when {
+                    token.length >= 19 -> 11f
+                    token.length >= 14 -> 12f
+                    else -> 13f
+                }
                 t1.setTextColor(Ui.GOLD)
                 t1.setTypeface(t1.typeface, android.graphics.Typeface.BOLD)
                 chip.addView(t1)
@@ -214,11 +232,18 @@ class PhraseEditActivity : Activity() {
         // did not show what it was). These are the same behaviours
         // Settings governs for every phrase; here they can be bent
         // for this one alone.
-        Ui.text(
+        // Short, and with air under it (Oscar, 2026-12-21, same
+        // order as the Variables card: say it with less, and let
+        // it breathe).
+        val overHelp = Ui.text(
             over,
-            "These behaviours normally follow Settings, for every phrase. Change one here and it changes for this phrase alone; the rest of your phrases keep following Settings.",
+            "These follow Settings for every phrase. Change one here, and only this phrase changes.",
             13f, Ui.MUTED
         )
+        (overHelp.layoutParams as? LinearLayout.LayoutParams)?.let {
+            it.bottomMargin = Ui.dp(this, 10)
+            overHelp.layoutParams = it
+        }
         overridesSummary = Ui.rowCard(over)
         overridesSummaryTv = TextView(this)
         overridesSummaryTv.textSize = 14f
