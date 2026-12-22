@@ -835,7 +835,11 @@ class ExpansionService : AccessibilityService() {
         else pasteReplace(node, 0, fieldText.length, st.text, st.selEnd, st.text)
         if (!written) return null
         if (wantEnter && android.os.Build.VERSION.SDK_INT >= 30) {
-            try { node.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER) } catch (_: Exception) {}
+            // ACTION_IME_ENTER lives on the AccessibilityAction
+            // class, not on the node (the first build taught this).
+            try {
+                node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            } catch (_: Exception) {}
         }
         reportText?.let { showPanelMessage("Count", it) }
         return st
