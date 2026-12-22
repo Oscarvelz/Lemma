@@ -3,8 +3,11 @@ package com.oscarvelz.lemma
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
@@ -33,11 +36,156 @@ class PhraseEditActivity : Activity() {
     private var category: String = ""
     private var categorySetter: ((String) -> Unit)? = null
 
+    // Undo and redo for the two long text fields (Oscar's order,
+    // 2026-12-22: the classic arrows). One history per field; the
+    // arrows act on the field touched last.
+    private var phraseHistory: FieldHistory? = null
+    private var itemsHistory: FieldHistory? = null
+    private var activeHistory: FieldHistory? = null
+    private val undoButtons = ArrayList<ImageView>()
+    private val redoButtons = ArrayList<ImageView>()
+
+    private inner class FieldHistory(val field: EditText) {
+        private data class State(val text: String, val start: Int, val end: Int)
+        private val undoStack = ArrayDeque<State>()
+        private val redoStack = ArrayDeque<State>()
+        private var restoring = false
+        private var pendingPre: State? = null
+        private var lastEditAt = 0L
+
+        val canUndo: Boolean get() = undoStack.isNotEmpty()
+        val canRedo: Boolean get() = redoStack.isNotEmpty()
+
+        init {
+            field.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                    if (!restoring) {
+                        pendingPre = State(field.text.toString(), field.selectionStart, field.selectionEnd)
+                    }
+                }
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (restoring) return
+                    val pre = pendingPre ?: return
+                    pendingPre = null
+                    val now = System.currentTimeMillis()
+                    // A typing burst is one step: only the state
+                    // before the burst began goes on the stack.
+                    if (now - lastEditAt >= 800 || undoStack.isEmpty()) {
+                        undoStack.addLast(pre)
+                        if (undoStack.size > 100) undoStack.removeFirst()
+                    }
+                    lastEditAt = now
+                    redoStack.clear()
+                    activeHistory = this@FieldHistory
+                    refreshArrows()
+                }
+            })
+            field.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    activeHistory = this@FieldHistory
+                    refreshArrows()
+                }
+            }
+        }
+
+        private fun current() = State(field.text.toString(), field.selectionStart, field.selectionEnd)
+
+        private fun restore(st: State) {
+            restoring = true
+            field.setText(st.text)
+            val a = st.start.coerceIn(0, st.text.length)
+            val b = st.end.coerceIn(0, st.text.length)
+            try { field.setSelection(a, b) } catch (_: Exception) {}
+            restoring = false
+            refreshArrows()
+        }
+
+        fun undo() {
+            if (undoStack.isEmpty()) return
+            val st = undoStack.removeLast()
+            redoStack.addLast(current())
+            restore(st)
+        }
+
+        fun redo() {
+            if (redoStack.isEmpty()) return
+            val st = redoStack.removeLast()
+            undoStack.addLast(current())
+            restore(st)
+        }
+    }
+
+    /** A card header with the classic arrows at its right end. */
+    private fun headerWithArrows(card: LinearLayout, label: String) {
+        val rowLay = LinearLayout(this)
+        rowLay.orientation = LinearLayout.HORIZONTAL
+        rowLay.gravity = android.view.Gravity.CENTER_VERTICAL
+        val tv = TextView(this)
+        tv.text = label.uppercase()
+        tv.textSize = 12f
+        tv.setTextColor(Ui.GOLD)
+        tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
+        tv.letterSpacing = 0.12f
+        tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        rowLay.addView(tv)
+        val undoBtn = arrowButton(R.drawable.ic_undo, "Undo") { activeHistory?.undo() }
+        val redoBtn = arrowButton(R.drawable.ic_redo, "Redo") { activeHistory?.redo() }
+        undoButtons.add(undoBtn)
+        redoButtons.add(redoBtn)
+        rowLay.addView(undoBtn)
+        val gap = View(this)
+        gap.layoutParams = LinearLayout.LayoutParams(Ui.dp(this, 8), 1)
+        rowLay.addView(gap)
+        rowLay.addView(redoBtn)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.bottomMargin = Ui.dp(this, 10)
+        card.addView(rowLay, lp)
+    }
+
+    private fun arrowButton(iconRes: Int, desc: String, onClick: () -> Unit): ImageView {
+        val iv = ImageView(this)
+        try { iv.setImageResource(iconRes) } catch (_: Exception) {}
+        iv.contentDescription = desc
+        iv.setPadding(Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7))
+        val lp = LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36))
+        iv.layoutParams = lp
+        iv.setOnClickListener { onClick() }
+        return iv
+    }
+
+    private fun refreshArrows() {
+        val h = activeHistory
+        for (b in undoButtons) paintArrow(b, h?.canUndo == true)
+        for (b in redoButtons) paintArrow(b, h?.canRedo == true)
+    }
+
+    private fun paintArrow(iv: ImageView, enabled: Boolean) {
+        // Ui.box is private to Ui; the chips build their own ground
+        // the same way, and so do the arrows.
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.cornerRadius = Ui.dp(this, 10).toFloat()
+        if (enabled) {
+            bg.setColor(Ui.GOLD_TINT)
+            bg.setStroke(1, Ui.borderOf(Ui.GOLD))
+            iv.setColorFilter(Ui.GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
+            iv.alpha = 1f
+        } else {
+            bg.setColor(Ui.SUNKEN)
+            bg.setStroke(1, Ui.STROKE)
+            iv.setColorFilter(Ui.MUTED, android.graphics.PorterDuff.Mode.SRC_IN)
+            iv.alpha = 0.55f
+        }
+        iv.background = bg
+    }
+
     // Per-phrase overrides: -1 follow global, 0 off, 1 on. The labels are
     // the Settings labels verbatim, in the Settings order: two surfaces
     // describing one system speak one dialect.
     private val overrideVals = HashMap<String, Int>()
-    private val overrideValueViews = HashMap<String, TextView>()
+    private val overrideValueIcons = HashMap<String, ImageView>()
     private lateinit var overridesBox: LinearLayout
     private lateinit var overridesSummary: LinearLayout
     private lateinit var overridesSummaryTv: TextView
@@ -70,6 +218,12 @@ class PhraseEditActivity : Activity() {
         buildUi()
         if (editingId != 0L) loadExisting()
         else intent.getStringExtra("prefill_phrase")?.let { phraseField.setText(it) }
+        // Histories attach after the load, so the loaded text is
+        // the floor the first undo returns to, not a step itself.
+        phraseHistory = FieldHistory(phraseField)
+        itemsHistory = FieldHistory(itemsField)
+        activeHistory = phraseHistory
+        refreshArrows()
     }
 
     override fun onResume() {
@@ -136,11 +290,11 @@ class PhraseEditActivity : Activity() {
         errorLine.visibility = View.GONE
 
         phraseCard = Ui.card(root)
-        Ui.sectionLabel(phraseCard, "Phrase text")
+        headerWithArrows(phraseCard, "Phrase text")
         phraseField = Ui.field(phraseCard, "Phrase — the full text", multi = true)
 
         itemsCard = Ui.card(root)
-        Ui.sectionLabel(itemsCard, "List items")
+        headerWithArrows(itemsCard, "List items")
         Ui.text(itemsCard, "One per line. Tapping the shortcut offers the list.", 12f, Ui.MUTED)
         itemsField = Ui.field(itemsCard, "List items, one per line", multi = true)
         itemsCard.visibility = View.GONE
@@ -271,12 +425,15 @@ class PhraseEditActivity : Activity() {
             l.setTextColor(Ui.TEXT)
             l.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             rowLay.addView(l)
-            val v = TextView(this)
-            v.text = overrideName(key, -1)
-            v.textSize = 15f
-            v.setTextColor(Ui.GOLD)
+            // An icon, not loose text (Oscar's order, 2026-12-22):
+            // a globe when the row follows Settings, a check when
+            // it is on, an X when it is off; the colour carries
+            // whether the state it shows is on or off.
+            val v = ImageView(this)
+            v.layoutParams = LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26))
             rowLay.addView(v)
-            overrideValueViews[key] = v
+            overrideValueIcons[key] = v
+            paintOverrideValue(key)
             Ui.pressable(rowLay)
             rowLay.setOnClickListener { pickOverride(key, label) }
         }
@@ -321,10 +478,31 @@ class PhraseEditActivity : Activity() {
         if (::mainLabel.isInitialized) mainLabel.text = if (kind == 1) "THE LIST" else "THE PHRASE"
     }
 
-    private fun overrideName(key: String, v: Int): String = when (v) {
-        0 -> "Off"
-        1 -> "On"
-        else -> "Follow global (${if (globalOf(key)) "on" else "off"})"
+    /** The row's state as an icon: shape says where the value
+     *  comes from, colour says whether it is on. The words live on
+     *  as the icon's description, for anyone who asks the phone. */
+    private fun paintOverrideValue(key: String) {
+        val iv = overrideValueIcons[key] ?: return
+        val v = overrideVals[key] ?: -1
+        val srcIn = android.graphics.PorterDuff.Mode.SRC_IN
+        when (v) {
+            1 -> {
+                iv.setImageResource(R.drawable.ic_check)
+                iv.setColorFilter(Ui.GOLD, srcIn)
+                iv.contentDescription = "On"
+            }
+            0 -> {
+                iv.setImageResource(R.drawable.ic_x)
+                iv.setColorFilter(Ui.MUTED, srcIn)
+                iv.contentDescription = "Off"
+            }
+            else -> {
+                val on = globalOf(key)
+                iv.setImageResource(R.drawable.ic_globe)
+                iv.setColorFilter(if (on) Ui.GOLD else Ui.MUTED, srcIn)
+                iv.contentDescription = "Follow global (${if (on) "on" else "off"})"
+            }
+        }
     }
 
     private fun pickOverride(key: String, label: String) {
@@ -336,7 +514,7 @@ class PhraseEditActivity : Activity() {
         ) { which ->
             val v = which - 1
             overrideVals[key] = v
-            overrideValueViews[key]?.text = overrideName(key, v)
+            paintOverrideValue(key)
             // The summary state is re-judged after every pick, so setting
             // everything back to Follow global restores the collapsed row.
             refreshOverridesSummary()
@@ -381,7 +559,7 @@ class PhraseEditActivity : Activity() {
         )
         for ((k, v) in loaded) {
             overrideVals[k] = v
-            overrideValueViews[k]?.text = overrideName(k, v)
+            paintOverrideValue(k)
         }
         refreshOverridesSummary()
     }

@@ -20,6 +20,19 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.25: arrows and icons, two orders from Oscar's editor
+  screenshots. (1) Undo and redo, the classic curved arrows, in
+  the phrase editor: a pair stands at the right of the Phrase
+  text and List items headers. Each long field keeps its own
+  history (a typing burst is one step; the loaded text is the
+  floor, not a step), the arrows act on the field touched last,
+  and an arrow with nothing to do sits dimmed in its sunken
+  cell while a live one wears the accent tint. (2) The override
+  rows no longer carry loose value text: an icon says the
+  state. A globe when the row follows Settings, a check when
+  on, an X when off; the colour carries whether the state it
+  shows is on (accent) or off (muted). The words remain as the
+  icon's spoken description.
 - 1.9.24: the icon steps back, and the explanations learn
   brevity. (1) The 1.9.23 icon cure rides in this version: the
   adaptive foreground carries his medallion at 76% of the canvas
