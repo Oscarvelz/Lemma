@@ -422,13 +422,36 @@ class ExpansionService : AccessibilityService() {
             val (w, _) = if (trig) wordBefore(text, sel - 1) else wordBefore(text, sel)
             if (w.length >= 2) {
                 val found = findShortcut(w)
+                val gate = if (found != null) {
+                    if (eff(found.oTrigger, prefs.expandOnTrigger)) "open" else "shut"
+                } else ""
+                val now = System.currentTimeMillis()
                 prefs.probeWord = w
                 prefs.probeWordFound = found != null
                 prefs.probeWordTrigger = trig
-                prefs.probeWordGate = if (found != null) {
-                    if (eff(found.oTrigger, prefs.expandOnTrigger)) "open" else "shut"
-                } else ""
-                prefs.probeWordAt = System.currentTimeMillis()
+                prefs.probeWordGate = gate
+                prefs.probeWordAt = now
+                // The same record, kept per package (1.9.9).
+                try {
+                    val map = if (prefs.probeWordsJson.isEmpty()) org.json.JSONObject()
+                        else org.json.JSONObject(prefs.probeWordsJson)
+                    val rec = org.json.JSONObject()
+                    rec.put("w", w); rec.put("f", found != null); rec.put("t", trig)
+                    rec.put("g", gate); rec.put("at", now)
+                    map.put(pkg, rec)
+                    // At most eight packages: drop the oldest readings.
+                    if (map.length() > 8) {
+                        var oldestKey: String? = null; var oldestAt = Long.MAX_VALUE
+                        val keys = map.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            val a = map.optJSONObject(k)?.optLong("at", 0) ?: 0
+                            if (a < oldestAt) { oldestAt = a; oldestKey = k }
+                        }
+                        if (oldestKey != null) map.remove(oldestKey)
+                    }
+                    prefs.probeWordsJson = map.toString()
+                } catch (_: Exception) { }
             }
         }
         // Was a trigger just typed after a word?

@@ -20,6 +20,14 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.9: the match-check record is kept per package. Oscar's
+  1.9.8 photo showed why the flat record failed him: its last word
+  was "Nothing", written by the Muse app, because the words he
+  typed to report the failure overwrote the Beeper reading before
+  the photograph. The record is now a small JSON map, package to
+  its own last word, shortcut, trigger and gate, capped at eight
+  packages, and Survival lists each app's reading under its name,
+  newest first. Reporting can no longer erase the evidence.
 - 1.9.8: a real defect at the Muse end, and the match-check
   record for Beeper. Oscar's probe photo (2026-12-21 19:16) cleared
   the detection layers at last: Beeper's events arrive as plain

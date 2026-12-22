@@ -146,14 +146,29 @@ class SurvivalActivity : Activity() {
             figure(c4, "Text the event carried", prefs.probePayload.toString())
             if (prefs.probeText >= 0) figure(c4, "Text read", prefs.probeText.toString())
             if (prefs.probeStage.isNotEmpty()) figure(c4, "How far it got", prefs.probeStage)
-            if (prefs.probeWordAt > 0) {
-                // The match-check record (1.9.8): the last word the
-                // matcher saw, and the state of its three gates.
-                figure(c4, "Last word seen", prefs.probeWord)
-                figure(c4, "Word is a shortcut", if (prefs.probeWordFound) "yes" else "no")
-                figure(c4, "Trigger typed after it", if (prefs.probeWordTrigger) "yes" else "no")
-                if (prefs.probeWordGate.isNotEmpty())
-                    figure(c4, "Expand on trigger", prefs.probeWordGate)
+            // The match-check records, one per app (1.9.9), newest
+            // first: each app keeps its own last word and gates, so
+            // typing in one app no longer erases another's reading.
+            if (prefs.probeWordsJson.isNotEmpty()) {
+                try {
+                    val map = org.json.JSONObject(prefs.probeWordsJson)
+                    val rows = mutableListOf<Triple<String, org.json.JSONObject, Long>>()
+                    val keys = map.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val rec = map.optJSONObject(k) ?: continue
+                        rows.add(Triple(k, rec, rec.optLong("at", 0)))
+                    }
+                    rows.sortByDescending { it.third }
+                    for ((pkgName, rec, _) in rows.take(4)) {
+                        val gate = rec.optString("g", "")
+                        val value = "word \u201C${rec.optString("w", "")}\u201D" +
+                            " \u00B7 shortcut ${if (rec.optBoolean("f")) "yes" else "no"}" +
+                            " \u00B7 trigger ${if (rec.optBoolean("t")) "yes" else "no"}" +
+                            if (gate.isNotEmpty()) " \u00B7 gate $gate" else ""
+                        figure(c4, appLabel(pkgName), value)
+                    }
+                } catch (_: Exception) { }
             }
             if (prefs.probeUndo.isNotEmpty()) figure(c4, "Undo", prefs.probeUndo)
         }

@@ -141,6 +141,13 @@ class Prefs(ctx: Context) {
 
     // The undo record (1.9.8): armed, fired, or lost, and why it was lost.
     var probeUndo: String get() = sp.getString("probe_undo", "") ?: ""; set(v) = sp.edit().putString("probe_undo", v).apply()
+
+    // The match-check record per package (1.9.9): a JSON map, package
+    // to {w, f, t, g, at}. The flat record of 1.9.8 was last-write-wins
+    // across every app, so the words Oscar typed to report the failure
+    // (in the Muse app) erased the Beeper reading before he could
+    // photograph it. Per package, each app's reading stays put.
+    var probeWordsJson: String get() = sp.getString("probe_words", "") ?: ""; set(v) = sp.edit().putString("probe_words", v).apply()
     var expansionsTotal: Long get() = sp.getLong("expansions_total", 0); set(v) = sp.edit().putLong("expansions_total", v).apply()
 
     /** One expansion, recorded in one write: the three facts can never be
