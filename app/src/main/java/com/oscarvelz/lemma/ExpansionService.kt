@@ -1516,7 +1516,6 @@ class ExpansionService : AccessibilityService() {
         records: List<Phrase>? = null,
         onEditRecord: ((Phrase) -> Unit)? = null,
         onDeleteRecord: ((Phrase) -> Unit)? = null,
-        itemTags: List<String?>? = null,
         onPick: (Int) -> Unit
     ) {
         hidePanel(); hidePreview()
@@ -1547,25 +1546,6 @@ class ExpansionService : AccessibilityService() {
                 host.gravity = android.view.Gravity.CENTER_VERTICAL
                 tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 host.addView(tv)
-                val tag = itemTags?.getOrNull(i)
-                if (tag != null) {
-                    // A row that is a guess says so (Oscar's order,
-                    // 2026-12-22, over his own photo: the exact
-                    // command and a near match wore the same face,
-                    // and "Shortcut → Phrase" read as a header, not
-                    // as a suggestion). The tag is quiet text, not a
-                    // pill: the name stays the row's voice.
-                    val tagView = row(tag, 11f)
-                    tagView.setTextColor(Ui.MUTED)
-                    val tagLp = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    )
-                    tagLp.leftMargin = Ui.dp(this, 8)
-                    tagLp.rightMargin = Ui.dp(this, 2)
-                    tagView.layoutParams = tagLp
-                    host.addView(tagView)
-                }
                 host.addView(iconButton(R.drawable.ic_edit, "Edit ${rec.shortcut}") { onEditRecord?.invoke(rec) })
                 host.addView(iconButton(R.drawable.ic_trash, "Delete ${rec.shortcut}") { onDeleteRecord?.invoke(rec) })
                 inner.addView(host)
@@ -1627,45 +1607,111 @@ class ExpansionService : AccessibilityService() {
         else -> "${p.shortcut}  →  ${ellip(p.phrase, 50)}"
     }
 
+    /** The premium line, drawn for a panel: the accent at 45% at
+     *  its centre, fading at both ends (wrap law rule 16), the
+     *  same stops as Ui.premiumDivider in the app. */
+    private fun premiumSep(parent: LinearLayout) {
+        val v = View(this)
+        val c = Ui.borderOf(Ui.GOLD)
+        v.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0, c, c, 0)
+        )
+        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 1))
+        lp.topMargin = Ui.dp(this, 2)
+        lp.bottomMargin = Ui.dp(this, 10)
+        parent.addView(v, lp)
+    }
+
+    /** One record's row in the floating list: its name, its pick,
+     *  its hold for the app's full editor, and its two doors. */
+    private fun recordRow(p: Phrase, matches: List<Phrase>, typed: String): View {
+        val tv = row(suggestionLabel(p), 15f)
+        pressableRow(tv)
+        tv.setOnClickListener { hidePanel(); pickFromList(p) }
+        tv.setOnLongClickListener { hidePanel(); openEditor(p); true }
+        val host = LinearLayout(this)
+        host.orientation = LinearLayout.HORIZONTAL
+        host.gravity = Gravity.CENTER_VERTICAL
+        tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        host.addView(tv)
+        host.addView(iconButton(R.drawable.ic_edit, "Edit ${p.shortcut}") { showRecordEditor(p, matches, typed) })
+        host.addView(iconButton(R.drawable.ic_trash, "Delete ${p.shortcut}") { showDeleteConfirm(p, matches, typed) })
+        return host
+    }
+
+    /** A pick from the floating list lands on the word at the
+     *  cursor, or on the standing card's pinned span when the
+     *  cursor names no word (1.9.20): a family opened from the
+     *  span door must still be able to land its pick. */
+    private fun pickFromList(p: Phrase) {
+        val node = focusedEditNode(curPkg) ?: return
+        val pkg = node.packageName?.toString() ?: return
+        val text = node.text?.toString() ?: return
+        val sel = node.textSelectionStart.coerceIn(0, text.length)
+        val (word, start) = wordBefore(text, sel)
+        val useSpan = word.isEmpty() && pvSpanHolds(text, pkg)
+        val w2 = if (useSpan) pvWord else word
+        val s2 = if (useSpan) pvStart else start
+        val e2 = if (useSpan) pvStart + pvWord.length else sel
+        if (w2.isNotEmpty()) {
+            if (p.kind == 1) showChooser(p, node, s2, e2, pkg)
+            else if (p.kind == 2) runAction(node, p, s2, e2, s2 + w2.length, pkg)
+            else if (p.kind == 3) expandImage(node, p, s2, e2, pkg)
+            else expand(node, p, w2, s2, e2, null, pkg, text)
+        }
+    }
+
+    /** The floating list in two territories (Oscar's order,
+     *  2026-12-22, correcting the per-row tag of 1.9.35 on his
+     *  photo): the command itself stands alone at the top, and
+     *  the guesses live below their own header, "Suggestions",
+     *  with the premium line under the header, instead of a tag
+     *  sharing each suggestion's row. With no command in the
+     *  list, the header heads the panel itself. */
     private fun showSuggestionList(matches: List<Phrase>, typed: String = "") {
         ensureBook()
-        val items = matches.map { suggestionLabel(it) }
-        // The record whose shortcut is the very word typed is the
-        // command itself and wears no tag; every other row in this
-        // list is a near match, and says "Suggestion" in quiet
-        // text, so a guess never wears the command's face.
-        val tags = matches.map { p ->
-            if (typed.isNotEmpty() && p.shortcut.equals(typed, ignoreCase = true)) null else "Suggestion"
+        hidePanel(); hidePreview()
+        val exact = matches.filter { typed.isNotEmpty() && it.shortcut.equals(typed, ignoreCase = true) }
+        val exactIds = exact.map { it.id }.toSet()
+        val sugg = matches.filter { it.id !in exactIds }
+        val lay = card()
+        exact.forEachIndexed { i, p ->
+            if (i > 0) sep(lay)
+            lay.addView(recordRow(p, matches, typed))
         }
-        showPanel(
-            "Suggestions", items,
-            onLongPick = { i -> openEditor(matches[i]) },
-            records = matches,
-            onEditRecord = { p -> showRecordEditor(p, matches, typed) },
-            onDeleteRecord = { p -> showDeleteConfirm(p, matches, typed) },
-            itemTags = tags
-        ) { i ->
-            val node = focusedEditNode(curPkg) ?: return@showPanel
-            val pkg = node.packageName?.toString() ?: return@showPanel
-            val text = node.text?.toString() ?: return@showPanel
-            val sel = node.textSelectionStart.coerceIn(0, text.length)
-            val (word, start) = wordBefore(text, sel)
-            // The pick acts on the word at the cursor, or on the
-            // standing card's pinned span when the cursor names no
-            // word (1.9.20): a family opened from the span door must
-            // still be able to land its pick.
-            val useSpan = word.isEmpty() && pvSpanHolds(text, pkg)
-            val w2 = if (useSpan) pvWord else word
-            val s2 = if (useSpan) pvStart else start
-            val e2 = if (useSpan) pvStart + pvWord.length else sel
-            if (w2.isNotEmpty()) {
-                val p = matches[i]
-                if (p.kind == 1) showChooser(p, node, s2, e2, pkg)
-                else if (p.kind == 2) runAction(node, p, s2, e2, s2 + w2.length, pkg)
-                else if (p.kind == 3) expandImage(node, p, s2, e2, pkg)
-                else expand(node, p, w2, s2, e2, null, pkg, text)
+        if (sugg.isNotEmpty()) {
+            val head = row("Suggestions", 14f, bold = true)
+            head.setTextColor(Ui.GOLD)
+            if (exact.isNotEmpty()) {
+                val hlp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                hlp.topMargin = Ui.dp(this, 10)
+                head.layoutParams = hlp
             }
+            lay.addView(head)
+            premiumSep(lay)
+            val scroll = ScrollView(this)
+            val inner = LinearLayout(this); inner.orientation = LinearLayout.VERTICAL
+            sugg.forEachIndexed { i, p ->
+                if (i > 0) sep(inner)
+                inner.addView(recordRow(p, matches, typed))
+            }
+            scroll.addView(inner)
+            scroll.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 280))
+            lay.addView(scroll)
         }
+        sep(lay)
+        val close = row("Close", 14f)
+        close.setTextColor(Ui.MUTED)
+        close.gravity = Gravity.CENTER
+        close.setOnClickListener { hidePanel() }
+        lay.addView(close)
+        if (!addOverlay(lay, freeParams())) return
+        panelView = lay
+        schedulePanelHide()
     }
 
     /** The confirmation the trash door stands behind (Oscar's

@@ -20,6 +20,19 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.36: the suggestions get their own territory (Oscar's
+  correction, 2026-12-22, over the 1.9.35 photo: not a tag
+  sharing each suggestion's row). The floating list is now
+  built in two parts: the record whose shortcut is the very
+  word typed stands alone at the top, with its doors; below
+  it, the guesses live under their own header, "Suggestions"
+  in gold, with the premium line under the header (the accent
+  at 45% at its centre, fading at the ends, the same stops as
+  Ui.premiumDivider). With no command in the list, the header
+  heads the panel itself. The per-row tag of 1.9.35 is gone,
+  and the list is built by its own hand now (record rows,
+  picks and holds unchanged in behaviour), so the editor and
+  the delete confirmation return to the same two territories.
 - 1.9.35: a suggestion says it is one (Oscar's order, 2026-12-22,
   over his photo of the window: he typed "Ho", the exact command
   and a subsequence guess at "Shortcut" wore the same face, and
