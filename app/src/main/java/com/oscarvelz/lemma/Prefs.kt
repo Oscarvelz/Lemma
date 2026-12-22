@@ -149,6 +149,9 @@ class Prefs(ctx: Context) {
     var probePvShowAt: Long get() = sp.getLong("probe_pv_show_at", 0); set(v) = sp.edit().putLong("probe_pv_show_at", v).apply()
     var probePvHide: String get() = sp.getString("probe_pv_hide", "") ?: ""; set(v) = sp.edit().putString("probe_pv_hide", v).apply()
     var probePvHideAt: Long get() = sp.getLong("probe_pv_hide_at", 0); set(v) = sp.edit().putLong("probe_pv_hide_at", v).apply()
+    // The preview's ring log (1.9.17): the last ten births, deaths
+    // and taps, because a single last pair cannot show a flicker.
+    var probePvLog: String get() = sp.getString("probe_pv_log", "") ?: ""; set(v) = sp.edit().putString("probe_pv_log", v).apply()
 
     // The match-check record per package (1.9.9): a JSON map, package
     // to {w, f, t, g, at}. The flat record of 1.9.8 was last-write-wins

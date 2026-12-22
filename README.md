@@ -20,6 +20,21 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.17: the whole card is the door, and a flicker is given a
+  log. The confession's first reading acquitted the lifetime:
+  shown "Wb" 22:34:48, hidden 22:34:56, cause "lemma's own
+  window" — the card stood eight seconds and died by Oscar's
+  own hand opening Lemma. What his "Unstable!" named lives
+  elsewhere: taps that land on the card's padding or caption
+  met a layout with no listener and died without a record (the
+  listener lived only on the text line), and a field negotiating
+  its composing text can report the word gone and back within a
+  breath, flickering the card. Now the whole card carries the
+  tap in all three cards of the family (preview, undo chip,
+  suggestion chip), word-driven hides wait a 600-millisecond
+  grace that any new card cancels, and the preview keeps a ring
+  log of its last ten births, deaths and taps in Survival, so a
+  flicker shows its rhythm instead of hiding behind a last pair.
 - 1.9.16: the preview confesses. Oscar's probe photo on 1.9.15
   showed the matcher healthy in a second app too (Kimi: word
   "Wb", shortcut yes, gate open, so the preview was born) and

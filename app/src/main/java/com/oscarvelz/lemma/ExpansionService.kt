@@ -587,7 +587,7 @@ class ExpansionService : AccessibilityService() {
         }
         // No trigger: instant expansion, or a preview waiting for a tap.
         val (word, start) = wordBefore(text, sel)
-        if (word.isEmpty()) { pvMark = "the word left the cursor"; hidePreview(); pending = null; return }
+        if (word.isEmpty()) { graceHide("the word left the cursor"); pending = null; return }
         val p = findShortcut(word)
         if (p != null) {
             prefs.probeStage = "match: ${p.shortcut}"
@@ -622,8 +622,7 @@ class ExpansionService : AccessibilityService() {
             // keyboard. A stem is short or it is not a stem.
             if (s.size >= 2) { showSuggestionChip(s, word); return }
         }
-        pvMark = "word is no shortcut: $word"
-        hidePreview()
+        graceHide("word is no shortcut: $word")
     }
 
     // -------------------------------------------------------------- expansion
@@ -1228,6 +1227,7 @@ class ExpansionService : AccessibilityService() {
     private var previewForId: Long = -1
 
     private fun showPreview(p: Phrase) {
+        cancelGrace()
         // A preview already standing for this very phrase is not
         // rebuilt (1.9.14): rebuilding on every echo of the same
         // word churned the card and restarted its clock, and the
@@ -1249,18 +1249,18 @@ class ExpansionService : AccessibilityService() {
         }
         val tv = row(label, 15f, bold = true)
         tv.setTextColor(Ui.GOLD)
-        tv.setOnClickListener {
+        val tap = View.OnClickListener {
             // The tap acts on the field as it is NOW: the word is re-read
             // from the node and must still be this shortcut, or the tap
             // belongs to a state that no longer exists and does nothing.
-            val node = focusedEditNode(curPkg) ?: run { notePvHide("tap: no field found"); return@setOnClickListener }
-            val pkg = node.packageName?.toString() ?: run { notePvHide("tap: no field found"); return@setOnClickListener }
-            val text = node.text?.toString() ?: run { notePvHide("tap: no field found"); return@setOnClickListener }
+            val node = focusedEditNode(curPkg) ?: run { notePvHide("tap: no field found"); return@OnClickListener }
+            val pkg = node.packageName?.toString() ?: run { notePvHide("tap: no field found"); return@OnClickListener }
+            val text = node.text?.toString() ?: run { notePvHide("tap: no field found"); return@OnClickListener }
             val sel = node.textSelectionStart.coerceIn(0, text.length)
             val (word, start) = wordBefore(text, sel)
             if (word.isEmpty() || !word.equals(p.shortcut, ignoreCase = true)) {
                 notePvHide("tap: the word had moved")
-                return@setOnClickListener
+                return@OnClickListener
             }
             when (p.kind) {
                 1 -> showChooser(p, node, start, sel, pkg)
@@ -1269,6 +1269,13 @@ class ExpansionService : AccessibilityService() {
                 else -> expand(node, p, word, start, sel, null, pkg, text)
             }
         }
+        // The whole card is the door, not just its text line
+        // (1.9.17): a tap on the card's padding or its caption met
+        // a layout with no listener and died in silence, leaving
+        // not even a record. Oscar has been saying since the first
+        // day that he cannot tap this box.
+        tv.setOnClickListener(tap)
+        lay.setOnClickListener(tap)
         lay.addView(tv)
         // The card names its own door (1.9.14): Oscar, watching it
         // come and go, could not tell what it was or what it did.
@@ -1291,6 +1298,7 @@ class ExpansionService : AccessibilityService() {
         previewView = lay
         prefs.probePvShowWord = p.shortcut
         prefs.probePvShowAt = System.currentTimeMillis()
+        pvLog("shown “${p.shortcut}”")
         schedulePreviewBackstop()
     }
 
@@ -1343,6 +1351,7 @@ class ExpansionService : AccessibilityService() {
         val tv = row("Inserted  ·  tap to undo", 15f, bold = true)
         tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener { undoNow() }
+        lay.setOnClickListener { undoNow() }
         lay.addView(tv)
         if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
         previewView = lay
@@ -1390,6 +1399,7 @@ class ExpansionService : AccessibilityService() {
         val tv = row("${matches.size} $noun for “$word”", 15f, bold = true)
         tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener { showSuggestionList(matches) }
+        lay.setOnClickListener { showSuggestionList(matches) }
         lay.addView(tv)
         if (!addOverlay(lay, overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, false, anchorToField = true, viewHeight = measuredHeight(lay)))) return
         previewView = lay
@@ -1744,10 +1754,43 @@ class ExpansionService : AccessibilityService() {
     private fun notePvHide(cause: String) {
         prefs.probePvHide = cause
         prefs.probePvHideAt = System.currentTimeMillis()
+        pvLog(cause)
+    }
+
+    private fun pvLog(entry: String) {
+        val arr = try {
+            org.json.JSONArray(prefs.probePvLog.ifEmpty { "[]" })
+        } catch (_: Exception) { org.json.JSONArray() }
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        arr.put("$time $entry")
+        while (arr.length() > 10) arr.remove(0)
+        prefs.probePvLog = arr.toString()
+    }
+
+    // A word-driven hide is not believed at first sight (1.9.17):
+    // a field negotiating its composing text with the keyboard can
+    // report the word gone and back within a breath, and an instant
+    // hide on the first reading made the card flicker, which Oscar
+    // named instability. The hide waits 600 milliseconds; any new
+    // card, and any real hide, cancels it.
+    private var pvGraceRunnable: Runnable? = null
+
+    private fun graceHide(cause: String) {
+        pvGraceRunnable?.let { handler.removeCallbacks(it) }
+        val r = Runnable { pvMark = cause; hidePreview() }
+        pvGraceRunnable = r
+        handler.postDelayed(r, 600)
+    }
+
+    private fun cancelGrace() {
+        pvGraceRunnable?.let { handler.removeCallbacks(it) }
+        pvGraceRunnable = null
     }
 
     private fun hidePreview() {
         val wasStanding = previewView != null
+        cancelGrace()
         hidePreviewRunnable?.let { handler.removeCallbacks(it) }
         hidePreviewRunnable = null
         chipHideRunnable?.let { handler.removeCallbacks(it) }

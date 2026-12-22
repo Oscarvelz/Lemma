@@ -187,6 +187,15 @@ class SurvivalActivity : Activity() {
                 figure(c4, "Preview last shown", "“${prefs.probePvShowWord}” · ${secs.format(Date(prefs.probePvShowAt))}")
                 if (prefs.probePvHideAt > 0) figure(c4, "Preview last hidden", "${prefs.probePvHide} · ${secs.format(Date(prefs.probePvHideAt))}")
             }
+            if (prefs.probePvLog.isNotEmpty() && prefs.probePvLog != "[]") {
+                val lines = try { org.json.JSONArray(prefs.probePvLog) } catch (_: Exception) { org.json.JSONArray() }
+                val sb = StringBuilder()
+                for (i in 0 until lines.length()) {
+                    if (sb.isNotEmpty()) sb.append("\n")
+                    sb.append(lines.optString(i))
+                }
+                if (sb.isNotEmpty()) figure(c4, "Preview log", sb.toString())
+            }
         }
         if (prefs.overlayFailures > 0) {
             figure(c4, "Panels that failed to open", "${prefs.overlayFailures}, last ${fmt(prefs.lastOverlayFailureAt)}")
