@@ -414,6 +414,23 @@ class ExpansionService : AccessibilityService() {
 
     private fun handleTextChange(node: AccessibilityNodeInfo, text: String, sel: Int, pkg: String) {
         if (sel < 0) return
+        // The match-check record: what the matcher saw at this cursor,
+        // kept unthrottled for any word of two or more letters, so a
+        // field where nothing expands names its own failing gate.
+        run {
+            val trig = sel >= 1 && text[sel - 1] in TRIGGERS
+            val (w, _) = if (trig) wordBefore(text, sel - 1) else wordBefore(text, sel)
+            if (w.length >= 2) {
+                val found = findShortcut(w)
+                prefs.probeWord = w
+                prefs.probeWordFound = found != null
+                prefs.probeWordTrigger = trig
+                prefs.probeWordGate = if (found != null) {
+                    if (eff(found.oTrigger, prefs.expandOnTrigger)) "open" else "shut"
+                } else ""
+                prefs.probeWordAt = System.currentTimeMillis()
+            }
+        }
         // Was a trigger just typed after a word?
         if (sel >= 2 && text[sel - 1] in TRIGGERS) {
             val trigger = text[sel - 1]
@@ -821,8 +838,8 @@ class ExpansionService : AccessibilityService() {
         // Actions never undo from a keystroke guess (see UndoState).
         if (!u.autoUndo) return false
         // Another app's field is never this expansion's field.
-        if (pkg != u.pkg) { lastUndo = null; return false }
-        if (System.currentTimeMillis() - u.at > 10_000) { lastUndo = null; return false }
+        if (pkg != u.pkg) { prefs.probeUndo = "lost: another app"; lastUndo = null; return false }
+        if (System.currentTimeMillis() - u.at > 10_000) { prefs.probeUndo = "lost: too late"; lastUndo = null; return false }
         // The one true undo backspace, proven three ways: same field's
         // text, the cursor exactly one step behind where the expansion
         // left it, and the text missing exactly the character that stood
@@ -834,11 +851,15 @@ class ExpansionService : AccessibilityService() {
         if (a in 1..u.afterText.length && sel == a - 1 &&
             text == u.afterText.removeRange(a - 1, a)
         ) {
+            prefs.probeUndo = "fired"
             lastUndo = null
             setText(node, u.beforeText, u.beforeSel)
             return true
         }
-        if (text != u.afterText) lastUndo = null
+        if (text != u.afterText) {
+            prefs.probeUndo = "lost: the field text changed"
+            lastUndo = null
+        }
         return false
     }
 
@@ -910,7 +931,17 @@ class ExpansionService : AccessibilityService() {
         val newText = cur.substring(0, sel) + body + cur.substring(selEnd)
         val newSel = sel + if (cursorInBody >= 0) cursorInBody else body.length
         val ok = tryReplace(node, pkg, newText, newSel, sel, selEnd, body)
-        if (ok) noteSuccess(pkg, phraseId)
+        if (ok) {
+            // An insertion arms the same backspace undo as an expansion.
+            // Until 1.9.8 this path never armed it: the undo chip its
+            // caller shows rode on whatever state an earlier expansion
+            // had left, and delete after an assistant insertion did
+            // nothing (Oscar's Muse test, 2026-12-21: "failure in
+            // both ends").
+            if (prefs.undoOnBackspace)
+                lastUndo = UndoState(pkg, cur, newText, sel, System.currentTimeMillis(), afterSel = newSel)
+            noteSuccess(pkg, phraseId)
+        }
         else if (pkg.isNotEmpty()) prefs.noteFailure(pkg)
     }
 
@@ -1078,6 +1109,9 @@ class ExpansionService : AccessibilityService() {
      */
     private fun showUndoChip() {
         if (lastUndo == null) return
+        // Every arming path passes through here: the undo record's
+        // "armed" is written once, at the one door they all share.
+        prefs.probeUndo = "armed"
         if (!prefs.previewEnabled) return
         hidePreview()
         val lay = card()

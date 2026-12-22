@@ -146,6 +146,16 @@ class SurvivalActivity : Activity() {
             figure(c4, "Text the event carried", prefs.probePayload.toString())
             if (prefs.probeText >= 0) figure(c4, "Text read", prefs.probeText.toString())
             if (prefs.probeStage.isNotEmpty()) figure(c4, "How far it got", prefs.probeStage)
+            if (prefs.probeWordAt > 0) {
+                // The match-check record (1.9.8): the last word the
+                // matcher saw, and the state of its three gates.
+                figure(c4, "Last word seen", prefs.probeWord)
+                figure(c4, "Word is a shortcut", if (prefs.probeWordFound) "yes" else "no")
+                figure(c4, "Trigger typed after it", if (prefs.probeWordTrigger) "yes" else "no")
+                if (prefs.probeWordGate.isNotEmpty())
+                    figure(c4, "Expand on trigger", prefs.probeWordGate)
+            }
+            if (prefs.probeUndo.isNotEmpty()) figure(c4, "Undo", prefs.probeUndo)
         }
         if (prefs.overlayFailures > 0) {
             figure(c4, "Panels that failed to open", "${prefs.overlayFailures}, last ${fmt(prefs.lastOverlayFailureAt)}")

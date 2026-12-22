@@ -20,6 +20,21 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.8: a real defect at the Muse end, and the match-check
+  record for Beeper. Oscar's probe photo (2026-12-21 19:16) cleared
+  the detection layers at last: Beeper's events arrive as plain
+  text-changed events, the field is found, editable, a normal
+  android.widget.EditText. What the throttled reading still could
+  not keep was the matcher's own moment, so handleTextChange now
+  records it unthrottled: the last word of two or more letters, is
+  it a shortcut, did a trigger stand before the cursor, and was the
+  expand-on-trigger gate open for it. The same round found the
+  Muse end's defect in the code, no phone needed: the assistant's
+  insertIntoField never armed lastUndo, so the undo chip it showed
+  rode on an earlier expansion's state and delete after an
+  assistant insertion did nothing. Insertions now arm the same
+  backspace undo as expansions, and the undo itself reports to the
+  probe: armed, fired, or lost, with the reason it was lost.
 - 1.9.7: the probe stands in front of the gates. Oscar dropped
   the bubble: Lemma does not work in the Beeper app at all, and a
   blocked app and an event that never arrives were indistinguishable

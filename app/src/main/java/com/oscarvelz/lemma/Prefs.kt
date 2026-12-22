@@ -126,6 +126,21 @@ class Prefs(ctx: Context) {
     var probeText: Int get() = sp.getInt("probe_text", -1); set(v) = sp.edit().putInt("probe_text", v).apply()
     var probeStage: String get() = sp.getString("probe_stage", "") ?: ""; set(v) = sp.edit().putString("probe_stage", v).apply()
     var probeClass: String get() = sp.getString("probe_class", "") ?: ""; set(v) = sp.edit().putString("probe_class", v).apply()
+
+    // The match-check record (1.9.8): the last word of two or more
+    // letters the engine actually saw at a cursor, whether it is a
+    // shortcut, whether a trigger stood before the cursor, and whether
+    // the expand-on-trigger gate was open for it. Four facts that name
+    // the exact gate a silent field died at, which the throttled
+    // last-event reading could not keep.
+    var probeWord: String get() = sp.getString("probe_word", "") ?: ""; set(v) = sp.edit().putString("probe_word", v).apply()
+    var probeWordFound: Boolean get() = sp.getBoolean("probe_word_found", false); set(v) = sp.edit().putBoolean("probe_word_found", v).apply()
+    var probeWordTrigger: Boolean get() = sp.getBoolean("probe_word_trigger", false); set(v) = sp.edit().putBoolean("probe_word_trigger", v).apply()
+    var probeWordGate: String get() = sp.getString("probe_word_gate", "") ?: ""; set(v) = sp.edit().putString("probe_word_gate", v).apply()
+    var probeWordAt: Long get() = sp.getLong("probe_word_at", 0); set(v) = sp.edit().putLong("probe_word_at", v).apply()
+
+    // The undo record (1.9.8): armed, fired, or lost, and why it was lost.
+    var probeUndo: String get() = sp.getString("probe_undo", "") ?: ""; set(v) = sp.edit().putString("probe_undo", v).apply()
     var expansionsTotal: Long get() = sp.getLong("expansions_total", 0); set(v) = sp.edit().putLong("expansions_total", v).apply()
 
     /** One expansion, recorded in one write: the three facts can never be
