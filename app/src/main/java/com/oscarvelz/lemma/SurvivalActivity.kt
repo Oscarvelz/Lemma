@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.text.SimpleDateFormat
@@ -126,26 +127,44 @@ class SurvivalActivity : Activity() {
 
         val c4 = Ui.card(box)
         Ui.sectionLabel(c4, "Signs of life")
-        figure(c4, "Last expansion", fmt(prefs.lastExpansionAt))
-        if (prefs.lastExpansionApp.isNotEmpty()) figure(c4, "Last expansion app", appLabel(prefs.lastExpansionApp))
-        figure(c4, "Expansions in total", prefs.expansionsTotal.toString())
-        figure(c4, "Last automatic check", fmt(prefs.lastWatchdogAt))
+        // What this card is for, said once, in one line (1.9.21,
+        // Oscar's condition for keeping it): the reading earned its
+        // place by cornering real faults, but it is a diagnostic,
+        // not a dashboard. It stands folded, explains itself, and
+        // opens only when there is something to read.
+        Ui.text(
+            c4,
+            "What the engine last saw, written down as it happens. If an expansion ever fails, the fault can be read here instead of guessed.",
+            13f, Ui.MUTED
+        )
+        Ui.navRow(c4, if (prefs.signsOpen) "Hide the reading" else "Show the reading") {
+            prefs.signsOpen = !prefs.signsOpen
+            render()
+        }
+        val signsBody = LinearLayout(this)
+        signsBody.orientation = LinearLayout.VERTICAL
+        signsBody.visibility = if (prefs.signsOpen) View.VISIBLE else View.GONE
+        c4.addView(signsBody)
+        figure(signsBody, "Last expansion", fmt(prefs.lastExpansionAt))
+        if (prefs.lastExpansionApp.isNotEmpty()) figure(signsBody, "Last expansion app", appLabel(prefs.lastExpansionApp))
+        figure(signsBody, "Expansions in total", prefs.expansionsTotal.toString())
+        figure(signsBody, "Last automatic check", fmt(prefs.lastWatchdogAt))
         if (prefs.probeAt > 0) {
             // The event probe (1.9.5): what the engine last saw, so a
             // field where nothing works can be read instead of guessed.
-            figure(c4, "Last event", fmt(prefs.probeAt))
-            if (prefs.probePkg.isNotEmpty()) figure(c4, "Event app", appLabel(prefs.probePkg))
-            if (prefs.probeType.isNotEmpty()) figure(c4, "Event kind", prefs.probeType)
+            figure(signsBody, "Last event", fmt(prefs.probeAt))
+            if (prefs.probePkg.isNotEmpty()) figure(signsBody, "Event app", appLabel(prefs.probePkg))
+            if (prefs.probeType.isNotEmpty()) figure(signsBody, "Event kind", prefs.probeType)
             figure(
-                c4, "Field found",
+                signsBody, "Field found",
                 if (prefs.probeNode) {
                     if (prefs.probeEditable) "yes, editable" else "yes, not editable"
                 } else "no"
             )
-            if (prefs.probeClass.isNotEmpty()) figure(c4, "Field class", prefs.probeClass)
-            figure(c4, "Text the event carried", prefs.probePayload.toString())
-            if (prefs.probeText >= 0) figure(c4, "Text read", prefs.probeText.toString())
-            if (prefs.probeStage.isNotEmpty()) figure(c4, "How far it got", prefs.probeStage)
+            if (prefs.probeClass.isNotEmpty()) figure(signsBody, "Field class", prefs.probeClass)
+            figure(signsBody, "Text the event carried", prefs.probePayload.toString())
+            if (prefs.probeText >= 0) figure(signsBody, "Text read", prefs.probeText.toString())
+            if (prefs.probeStage.isNotEmpty()) figure(signsBody, "How far it got", prefs.probeStage)
             // The match-check records, one per app (1.9.9), newest
             // first: each app keeps its own last word and gates, so
             // typing in one app no longer erases another's reading.
@@ -177,15 +196,15 @@ class SurvivalActivity : Activity() {
                         }
                         val undo = rec.optString("u", "")
                         if (undo.isNotEmpty()) value += " \u00B7 undo $undo"
-                        figure(c4, appLabel(pkgName), value)
+                        figure(signsBody, appLabel(pkgName), value)
                     }
                 } catch (_: Exception) { }
             }
-            if (prefs.probeUndo.isNotEmpty()) figure(c4, "Undo", prefs.probeUndo)
+            if (prefs.probeUndo.isNotEmpty()) figure(signsBody, "Undo", prefs.probeUndo)
             if (prefs.probePvShowAt > 0) {
                 val secs = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                figure(c4, "Preview last shown", "“${prefs.probePvShowWord}” · ${secs.format(Date(prefs.probePvShowAt))}")
-                if (prefs.probePvHideAt > 0) figure(c4, "Preview last hidden", "${prefs.probePvHide} · ${secs.format(Date(prefs.probePvHideAt))}")
+                figure(signsBody, "Preview last shown", "“${prefs.probePvShowWord}” · ${secs.format(Date(prefs.probePvShowAt))}")
+                if (prefs.probePvHideAt > 0) figure(signsBody, "Preview last hidden", "${prefs.probePvHide} · ${secs.format(Date(prefs.probePvHideAt))}")
             }
             if (prefs.probePvLog.isNotEmpty() && prefs.probePvLog != "[]") {
                 val lines = try { org.json.JSONArray(prefs.probePvLog) } catch (_: Exception) { org.json.JSONArray() }
@@ -194,30 +213,30 @@ class SurvivalActivity : Activity() {
                     if (sb.isNotEmpty()) sb.append("\n")
                     sb.append(lines.optString(i))
                 }
-                if (sb.isNotEmpty()) figure(c4, "Preview log", sb.toString())
+                if (sb.isNotEmpty()) figure(signsBody, "Preview log", sb.toString())
             }
         }
         if (prefs.overlayFailures > 0) {
-            figure(c4, "Panels that failed to open", "${prefs.overlayFailures}, last ${fmt(prefs.lastOverlayFailureAt)}")
+            figure(signsBody, "Panels that failed to open", "${prefs.overlayFailures}, last ${fmt(prefs.lastOverlayFailureAt)}")
         }
         if (prefs.restartFailures > 0) {
-            figure(c4, "Restarts the phone refused", prefs.restartFailures.toString())
+            figure(signsBody, "Restarts the phone refused", prefs.restartFailures.toString())
         }
         val fails = prefs.failures()
         if (fails.isNotEmpty()) {
-            Ui.text(c4, "Apps where expansion has failed:", 14f, Ui.TEXT, bold = true)
+            Ui.text(signsBody, "Apps where expansion has failed:", 14f, Ui.TEXT, bold = true)
             for ((pkg, n) in fails.take(6)) {
                 val at = prefs.failureAt(pkg)
-                val rowLay = Ui.rowCard(c4)
+                val rowLay = Ui.rowCard(signsBody)
                 Ui.text(rowLay, "${appLabel(pkg)} — $n times${if (at > 0) ", last ${fmt(at)}" else ""}", 13f, Ui.MUTED)
             }
-            Ui.ghostButton(c4, "Clear the failure list") { prefs.clearFailures(); render() }
+            Ui.ghostButton(signsBody, "Clear the failure list") { prefs.clearFailures(); render() }
         }
         val pasteFirst = prefs.pasteFirstApps()
         if (pasteFirst.isNotEmpty()) {
-            Ui.text(c4, "In these apps Lemma pastes the text, because typing it in did not work there:", 14f, Ui.TEXT, bold = true)
+            Ui.text(signsBody, "In these apps Lemma pastes the text, because typing it in did not work there:", 14f, Ui.TEXT, bold = true)
             for (pkg in pasteFirst.take(6)) {
-                val rowLay = Ui.rowCard(c4)
+                val rowLay = Ui.rowCard(signsBody)
                 Ui.text(rowLay, appLabel(pkg), 13f, Ui.MUTED)
             }
         }

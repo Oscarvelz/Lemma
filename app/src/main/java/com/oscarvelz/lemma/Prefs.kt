@@ -112,6 +112,11 @@ class Prefs(ctx: Context) {
     var lastExpansionApp: String get() = sp.getString("last_expansion_app", "") ?: ""; set(v) = sp.edit().putString("last_expansion_app", v).apply()
     var lastWatchdogAt: Long get() = sp.getLong("last_watchdog", 0); set(v) = sp.edit().putLong("last_watchdog", v).apply()
 
+    /** Whether Survival's Signs of life reading stands open (1.9.21).
+     *  It starts folded: the reading is for the day something fails,
+     *  not for every visit, and Oscar's choice is remembered. */
+    var signsOpen: Boolean get() = sp.getBoolean("signs_open", false); set(v) = sp.edit().putBoolean("signs_open", v).apply()
+
     // The event probe (1.9.5): what the engine last SAW, written by the
     // handler and read in Survival. Three bubble cures missed because
     // the only witness was Oscar's "nothing"; the probe turns his next

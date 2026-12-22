@@ -1325,6 +1325,10 @@ class ExpansionService : AccessibilityService() {
         // day that he cannot tap this box.
         tv.setOnClickListener(tap)
         lay.setOnClickListener(tap)
+        // Holding the card opens this record in its editor (1.9.21):
+        // edit anything you see, without hunting for it in the app.
+        tv.setOnLongClickListener { openEditor(p); true }
+        lay.setOnLongClickListener { openEditor(p); true }
         lay.addView(tv)
         // The card names its own door (1.9.14): Oscar, watching it
         // come and go, could not tell what it was or what it did.
@@ -1460,7 +1464,11 @@ class ExpansionService : AccessibilityService() {
         handler.postDelayed(r, 45_000)
     }
 
-    private fun showPanel(title: String, items: List<String>, onPick: (Int) -> Unit) {
+    private fun showPanel(
+        title: String, items: List<String>,
+        onLongPick: ((Int) -> Unit)? = null,
+        onPick: (Int) -> Unit
+    ) {
         hidePanel(); hidePreview()
         val lay = card()
         lay.addView(row(title, 15f, bold = true).apply { setTextColor(Ui.GOLD) })
@@ -1471,6 +1479,9 @@ class ExpansionService : AccessibilityService() {
             val tv = row(item, 15f)
             pressableRow(tv)
             tv.setOnClickListener { hidePanel(); onPick(i) }
+            if (onLongPick != null) {
+                tv.setOnLongClickListener { hidePanel(); onLongPick(i); true }
+            }
             inner.addView(tv)
         }
         scroll.addView(inner)
@@ -1504,6 +1515,23 @@ class ExpansionService : AccessibilityService() {
         schedulePanelHide()
     }
 
+    /** A long press on anything Lemma shows opens that record in
+     *  the app, at its own editor (Oscar's order, 2026-12-21: "a way
+     *  to edit anything I see"). The floating surface closes and the
+     *  app opens on exactly the record he was looking at. */
+    private fun openEditor(p: Phrase) {
+        hidePanel(); hidePreview()
+        val cls = when (p.kind) {
+            2 -> ActionEditActivity::class.java
+            3 -> ImageEditActivity::class.java
+            else -> PhraseEditActivity::class.java
+        }
+        val i = Intent(this, cls)
+        i.putExtra("id", p.id)
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { startActivity(i) } catch (_: Exception) { }
+    }
+
     private fun showSuggestionList(matches: List<Phrase>) {
         val items = matches.map {
             when (it.kind) {
@@ -1513,7 +1541,7 @@ class ExpansionService : AccessibilityService() {
                 else -> "${it.shortcut}  →  ${ellip(it.phrase, 50)}"
             }
         }
-        showPanel("Suggestions", items) { i ->
+        showPanel("Suggestions", items, onLongPick = { i -> openEditor(matches[i]) }) { i ->
             val node = focusedEditNode(curPkg) ?: return@showPanel
             val pkg = node.packageName?.toString() ?: return@showPanel
             val text = node.text?.toString() ?: return@showPanel
@@ -1553,7 +1581,7 @@ class ExpansionService : AccessibilityService() {
         // below; without this the field would keep its own copy as well.
         val capturedEnd = if (trigger != null) end + 1 else end
         val shownItems = items.map { it.replace('\n', ' ') }
-        showPanel(p.shortcut, shownItems) { i ->
+        showPanel(p.shortcut, shownItems, onLongPick = { openEditor(p) }) { i ->
             val n = focusedEditNode(curPkg) ?: return@showPanel
             var body = items[i]
             if (eff(p.oSmartCase, prefs.smartCase)) body = Variables.smartCase(p.shortcut, body)
@@ -1715,6 +1743,7 @@ class ExpansionService : AccessibilityService() {
                         hidePanel()
                         handler.postDelayed({ pasteImageOnTarget(p) }, 40)
                     }
+                    host.setOnLongClickListener { openEditor(p); true }
                     addRow(host)
                     continue
                 }
@@ -1725,6 +1754,7 @@ class ExpansionService : AccessibilityService() {
                 }
                 val tv = row(label, 15f)
                 pressableRow(tv)
+                tv.setOnLongClickListener { openEditor(p); true }
                 tv.setOnClickListener {
                     hidePanel()
                     if (p.kind == 2) {
@@ -1735,7 +1765,7 @@ class ExpansionService : AccessibilityService() {
                             showPanelMessage(p.shortcut, "This list is empty. Add its items in the Lemma app.")
                         } else {
                             val shown = items.map { ellip(it, 60) }
-                            showPanel(p.shortcut, shown) { i ->
+                            showPanel(p.shortcut, shown, onLongPick = { openEditor(p) }) { i ->
                                 handler.postDelayed({ insertIntoField(items[i], p.id) }, 40)
                             }
                         }

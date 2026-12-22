@@ -20,6 +20,17 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.21: edit anything you see, and the reading folds. (1) A long
+  press on anything Lemma shows opens that record in the app, at
+  its own editor: the preview card, every row of the family list,
+  the chooser (which opens the list behind it) and every Assistant
+  row. Oscar's words: a way to edit anything he sees, precisely.
+  (2) Signs of life stays, on his conditions: it explains itself
+  in one line ("What the engine last saw... the fault can be read
+  here instead of guessed"), it stands folded behind a Show the
+  reading row, and the choice is remembered. The reading earned
+  its place cornering Beeper and the preview; it is a diagnostic,
+  not a dashboard, and it no longer lengthens the screen.
 - 1.9.20: at last, and then three orders on the standing card.
   Oscar's verdict on 1.9.19 was "At last!", with photos of the
   preview standing over the Muse field and the expansion
