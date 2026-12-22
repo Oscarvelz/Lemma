@@ -149,6 +149,11 @@ class ImageEditActivity : Activity() {
             shortcutField.requestFocus()
             return
         }
+        if (sc.length < Prefs(this).minCommandLength) {
+            showError("Commands need at least ${Prefs(this).minCommandLength} characters. That length is a Settings choice.")
+            shortcutField.requestFocus()
+            return
+        }
         if (imageName.isEmpty() || !Images.exists(this, imageName)) {
             showError("Choose an image first.")
             return

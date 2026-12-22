@@ -89,6 +89,17 @@ class SettingsActivity : Activity() {
         Ui.switchRow(beh, "Expand instantly, no trigger", prefs.instantDefault) { prefs.instantDefault = it }
         Ui.switchRow(beh, "Expand inside words", prefs.withinWords) { prefs.withinWords = it }
         Ui.switchRow(beh, "Backspace right after undoes", prefs.undoOnBackspace) { prefs.undoOnBackspace = it }
+        Ui.navRow(beh, "Shortest command: ${prefs.minCommandLength} ${if (prefs.minCommandLength == 1) "character" else "characters"}") {
+            Ui.choose(
+                this, "Shortest command",
+                listOf("1 character", "2 characters"),
+                selectedIndex = prefs.minCommandLength - 1
+            ) { which ->
+                prefs.minCommandLength = which + 1
+                recreate()
+            }
+        }
+        Ui.explain(beh, "Shorter commands do not appear or expand while you type, and cannot be created.")
         Ui.explain(
             beh,
             "Instant and the trigger can both be on: an instant phrase fires as it is typed; the trigger governs the rest."

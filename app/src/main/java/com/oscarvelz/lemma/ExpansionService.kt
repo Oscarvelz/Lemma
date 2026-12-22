@@ -119,6 +119,12 @@ class ExpansionService : AccessibilityService() {
     }
 
     private fun findShortcut(word: String): Phrase? {
+        // The shortest-command setting stands at this one gate, so
+        // every road that looks a word up (trigger, instant, within
+        // words, the preview) honours it together: below the
+        // length the user chose, a word is not a command while
+        // typing. It does not appear, and it does not expand.
+        if (word.length < prefs.minCommandLength) return null
         ensureBook()
         return bookByShortcut[word.lowercase()]
     }
@@ -1767,6 +1773,8 @@ class ExpansionService : AccessibilityService() {
             val clash = if (ShortcutRule.valid(sc)) db.findByShortcut(sc) else null
             when {
                 !ShortcutRule.valid(sc) -> fail(ShortcutRule.MESSAGE)
+                sc.length < prefs.minCommandLength ->
+                    fail("Commands need at least ${prefs.minCommandLength} characters (Settings).")
                 clash != null && clash.id != p.id -> fail("“$sc” already exists.")
                 p.kind == 0 && body.isBlank() -> fail("The phrase is empty.")
                 p.kind == 2 && body.isBlank() -> fail("The steps are empty.")

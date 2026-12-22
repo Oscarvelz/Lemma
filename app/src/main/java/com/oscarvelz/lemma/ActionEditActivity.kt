@@ -320,6 +320,10 @@ class ActionEditActivity : Activity() {
             showError(ShortcutRule.MESSAGE)
             return
         }
+        if (shortcut.length < Prefs(this).minCommandLength) {
+            showError("Commands need at least ${Prefs(this).minCommandLength} characters. That length is a Settings choice.")
+            return
+        }
         if (steps.isEmpty()) {
             showError("Add at least one step.")
             return

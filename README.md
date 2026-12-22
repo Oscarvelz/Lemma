@@ -20,6 +20,18 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.34: the shortest command is the user's choice (Oscar's
+  decision, 2026-12-22, carrying 1.9.33). Settings, in the
+  Expansion card, gains "Shortest command: 1 character / 2
+  characters", and it ships set to 2, as he settled it. The
+  length stands at the one gate every typing road passes
+  (findShortcut): below it a word is not a command while
+  typing, so it neither appears nor expands; the standing
+  one-letter commands sleep in the book, unharmed, and wake
+  if the choice returns to 1. Creation honours it in every
+  editor, the app's three and the floating window's, with the
+  reason named. The suggestion chip keeps its own floor of
+  two letters and two matches, untouched.
 - 1.9.33: the floating window keeps its own house (Oscar's
   order, from a photo of the Suggestions panel standing over
   his chat). Every row of the suggestion list, the family list

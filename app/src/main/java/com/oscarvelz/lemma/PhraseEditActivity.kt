@@ -578,6 +578,10 @@ class PhraseEditActivity : Activity() {
             showError(ShortcutRule.MESSAGE, shortcutField)
             return
         }
+        if (sc.length < prefs.minCommandLength) {
+            showError("Commands need at least ${prefs.minCommandLength} characters. That length is a Settings choice.", shortcutField)
+            return
+        }
         val kind = kindPos
         val items = itemsField.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (kind == 0 && phraseField.text.toString().isBlank()) {

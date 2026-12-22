@@ -19,6 +19,10 @@ class Prefs(ctx: Context) {
     var previewSeconds: Int get() = sp.getInt("preview_seconds", 5); set(v) = sp.edit().putInt("preview_seconds", v).apply()
     var suggestionsEnabled: Boolean get() = sp.getBoolean("suggestions", true); set(v) = put("suggestions", v)
     var suggestionMax: Int get() = sp.getInt("suggestion_max", 6); set(v) = sp.edit().putInt("suggestion_max", v).apply()
+    // The shortest command the user allows (Oscar's decision,
+    // 2026-12-22): 1 or 2 characters. Below it, a word is not a
+    // command while typing and cannot be created as one.
+    var minCommandLength: Int get() = sp.getInt("min_command_length", 2); set(v) = sp.edit().putInt("min_command_length", v).apply()
 
     // Overlay presentation: opacity as a percent, position 0 = next to the
     // text field, 1 = middle of the screen, 2 = near the top.
