@@ -711,6 +711,14 @@ object Ui {
         dlgRef = dlg
         dlg.setOnShowListener {
             dlg.window?.setBackgroundDrawable(box(activity, CARD, 20, borderOf(GOLD)))
+            // A dialog that opens while another closes, or over a
+            // raised keyboard, can come up without the window focus
+            // its rows and fields expect (Oscar's report,
+            // 2026-12-24: choosing in the boxes gave him a battle).
+            // The window clears any not-focusable flag and takes
+            // its focus by name.
+            dlg.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            dlg.window?.decorView?.requestFocus()
         }
         return dlg to lay
     }
@@ -857,7 +865,23 @@ object Ui {
             val v = field.text.toString()
             dlg.dismiss(); onOk(v)
         }, first = false)
+        // The keyboard is part of the question (Oscar's report,
+        // 2026-12-24: naming a category from the chooser's header
+        // door, the phone's keyboard gave him a battle). A field
+        // inside a dialog does not raise the IME by itself: the
+        // dialog's window must ask for the keyboard by name, the
+        // field must hold the focus, and the IME is shown to the
+        // field in so many words.
+        dlg.window?.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+        )
         dlg.show()
+        field.requestFocus()
+        field.post {
+            val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager
+            imm?.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
     }
 
     /** A message the user must see, with one way out. */

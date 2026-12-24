@@ -20,6 +20,20 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.38: the dialogs take their focus and their keyboard by
+  name (Oscar's report, 2026-12-24, over his photo of the New
+  list editor: choosing in the Type box gave him a battle, and
+  naming a category from the Category box's header door gave
+  him a battle with the phone's keyboard). Two named defects
+  in the house dialog shell: an input dialog never asked its
+  window for the keyboard and never gave its field the focus,
+  so the IME rose late or not at all; and a dialog opening
+  while another closed, or over a raised keyboard, could come
+  up without the window focus its rows expect. Now every
+  dialog window clears any not-focusable flag and takes its
+  focus on show, and the input dialog sets
+  SOFT_INPUT_STATE_ALWAYS_VISIBLE, focuses its field, and
+  shows the IME to the field in so many words.
 - 1.9.37: the panels judge the field by its bottom edge
   (Oscar's photo, 2026-12-22: in the Muse app the suggestion
   chip landed mid-screen, on the conversation, right at the
