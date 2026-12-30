@@ -28,11 +28,11 @@ class AppFilterActivity : Activity() {
         prefs = Prefs(this)
         chosen.addAll(prefs.filterApps)
         val root = Ui.root(this)
-        Ui.title(root, "Where Lemma works")
-        Ui.subtitle(root, "Pick the mode, then mark the apps.")
+        Ui.title(root, "Dónde trabaja Lemma")
+        Ui.subtitle(root, "Elige el modo y luego marca las apps.")
 
         val modeCard = Ui.card(root)
-        Ui.switchRow(modeCard, "Only in the chosen apps", prefs.filterMode == 1) {
+        Ui.switchRow(modeCard, "Solo en las apps elegidas", prefs.filterMode == 1) {
             prefs.filterMode = if (it) 1 else 0
             // The list below is re-read, not rebuilt: flipping the mode
             // used to recreate the whole screen and throw away the user's
@@ -44,7 +44,7 @@ class AppFilterActivity : Activity() {
         renderModeLine()
 
         val listCard = Ui.card(root)
-        val search = Ui.searchField(listCard, "Search apps")
+        val search = Ui.searchField(listCard, "Buscar apps")
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) { query = s?.toString()?.trim()?.lowercase() ?: ""; renderList() }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -81,14 +81,14 @@ class AppFilterActivity : Activity() {
         if (!::modeLine.isInitialized) return
         // The mode is stated once, here, in the mode's own card.
         modeLine.text = if (prefs.filterMode == 0) {
-            "Works everywhere except the marked apps."
+            "Trabaja en todas partes menos en las apps marcadas."
         } else {
-            "Works only in the marked apps."
+            "Trabaja solo en las apps marcadas."
         }
         // The silent total shutdown, named: whitelist mode with nothing
         // marked means Lemma works nowhere, and the screen says so.
         if (prefs.filterMode == 1 && chosen.isEmpty()) {
-            warnLine.text = "No apps marked: Lemma will not expand anywhere."
+            warnLine.text = "Ninguna app marcada: Lemma no se expandirá en ninguna parte."
             warnLine.visibility = View.VISIBLE
         } else {
             warnLine.visibility = View.GONE
@@ -101,7 +101,7 @@ class AppFilterActivity : Activity() {
         val shown = if (query.isEmpty()) apps
         else apps.filter { it.second.lowercase().contains(query) }
         if (shown.isEmpty()) {
-            Ui.text(listBox, if (apps.isEmpty()) "No apps found." else "Nothing matches “$query”.", 14f, Ui.MUTED)
+            Ui.text(listBox, if (apps.isEmpty()) "No se encontraron apps." else "Nada coincide con «$query».", 14f, Ui.MUTED)
             return
         }
         for ((pkg, label) in shown) {

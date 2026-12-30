@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lemma</string>
-    <string name="accessibility_desc">Lemma watches what you type and expands your shortcuts into their full phrases. It only acts on the shortcuts you saved.</string>
-    <string name="tile_label">Lemma assistant</string>
-    <string name="shortcut_new_short">New phrase</string>
-    <string name="shortcut_new_long">Create a new phrase</string>
-    <string name="shortcut_survival_short">Survival</string>
-    <string name="shortcut_survival_long">Check that Lemma stays alive</string>
+    <string name="accessibility_desc">Lemma observa lo que escribes y expande tus atajos a sus frases completas. Solo actúa sobre los atajos que guardaste.</string>
+    <string name="tile_label">Asistente de Lemma</string>
+    <string name="shortcut_new_short">Frase nueva</string>
+    <string name="shortcut_new_long">Crear una frase nueva</string>
+    <string name="shortcut_survival_short">Supervivencia</string>
+    <string name="shortcut_survival_long">Revisar que Lemma siga activo</string>
 </resources>

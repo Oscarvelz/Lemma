@@ -20,27 +20,27 @@ object Variables {
             val cal = Calendar.getInstance()
             fun fmt(p: String) = SimpleDateFormat(p, Locale.getDefault()).format(now)
             return listOf(
-                "{cursor}" to "Cursor lands here",
-                "{clipboard}" to "Clipboard contents",
-                "{date}" to "Date, ${fmt("yyyy-MM-dd")}",
-                "{time}" to "Time, ${fmt("HH:mm")}",
-                "{datetime}" to "Date and time",
-                "{date:MM/dd/yyyy}" to "Date, your own format",
-                "{time:h:mm a}" to "Time, your own format",
-                "{datetime:EEE, MMM d}" to "Custom date and time",
-                "{day}" to "Day of month, ${cal.get(Calendar.DAY_OF_MONTH)}",
-                "{dayname}" to "Day name, ${fmt("EEEE")}",
-                "{dayshort}" to "Day name, short",
-                "{month}" to "Month, ${cal.get(Calendar.MONTH) + 1}",
-                "{monthname}" to "Month name, ${fmt("MMMM")}",
-                "{monthshort}" to "Month name, short",
-                "{year}" to "Year, ${cal.get(Calendar.YEAR)}",
-                "{yy}" to "Year, ${fmt("yy")}",
-                "{hour24}" to "Hour, ${fmt("HH")}",
-                "{hour12}" to "Hour, ${fmt("h")}",
+                "{cursor}" to "El cursor cae aquí",
+                "{clipboard}" to "Contenido del portapapeles",
+                "{date}" to "Fecha, ${fmt("yyyy-MM-dd")}",
+                "{time}" to "Hora, ${fmt("HH:mm")}",
+                "{datetime}" to "Fecha y hora",
+                "{date:MM/dd/yyyy}" to "Fecha, con tu formato",
+                "{time:h:mm a}" to "Hora, con tu formato",
+                "{datetime:EEE, MMM d}" to "Fecha y hora, con tu formato",
+                "{day}" to "Día del mes, ${cal.get(Calendar.DAY_OF_MONTH)}",
+                "{dayname}" to "Nombre del día, ${fmt("EEEE")}",
+                "{dayshort}" to "Nombre del día, corto",
+                "{month}" to "Mes, ${cal.get(Calendar.MONTH) + 1}",
+                "{monthname}" to "Nombre del mes, ${fmt("MMMM")}",
+                "{monthshort}" to "Nombre del mes, corto",
+                "{year}" to "Año, ${cal.get(Calendar.YEAR)}",
+                "{yy}" to "Año, ${fmt("yy")}",
+                "{hour24}" to "Hora, ${fmt("HH")}",
+                "{hour12}" to "Hora, ${fmt("h")}",
                 "{ampm}" to "AM / PM",
-                "{min}" to "Minutes, ${fmt("mm")}",
-                "{sec}" to "Seconds, ${fmt("ss")}"
+                "{min}" to "Minutos, ${fmt("mm")}",
+                "{sec}" to "Segundos, ${fmt("ss")}"
             )
         }
 
@@ -91,19 +91,26 @@ object Variables {
         }
     }
 
-    /** Smart case, from how the shortcut itself was typed. */
+    /**
+     * Smart case, from how the shortcut itself was typed. A capital
+     * on the shortcut raises only the phrase's first letter, and the
+     * rest of the phrase comes out exactly as it was saved.
+     *
+     * Until 1.9.39 a capitalized shortcut title-cased every word of
+     * the phrase, and an all-caps shortcut shouted the whole phrase.
+     * Both misfired without any intent from the owner: the keyboard
+     * capitalizes the first word of a field on its own, and some
+     * fields force caps on everything typed in them, so a correctly
+     * saved phrase landed reformatted (Oscar's report, 2026-12-29,
+     * with his photo: "Tu Objetivo Es Ayudarme A Escribir Mejor…").
+     * A capital is a weak signal; it now buys one letter, not a
+     * reformat.
+     */
     fun smartCase(typed: String, phrase: String): String {
         if (typed.isEmpty() || phrase.isEmpty()) return phrase
-        val letters = typed.filter { it.isLetter() }
-        if (letters.isEmpty()) return phrase
-        if (letters.all { it.isUpperCase() } && letters.length > 1) return phrase.uppercase(Locale.getDefault())
-        if (typed[0].isUpperCase() && letters.drop(1).all { it.isLowerCase() }) {
-            // Title-case every word while preserving the phrase's own spacing
-            // and line breaks exactly.
-            return Regex("\\S+").replace(phrase) { m ->
-                m.value.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
-            }
+        if (!typed[0].isUpperCase()) return phrase
+        return phrase.replaceFirstChar {
+            if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString()
         }
-        return phrase
     }
 }

@@ -233,7 +233,7 @@ class ExpansionService : AccessibilityService() {
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
                 EngineState.uiForeground
             ) {
-                pvMark = "lemma's own window"
+                pvMark = "ventana propia de Lemma"
                 hidePreview(); hidePanel()
             }
             return
@@ -259,7 +259,7 @@ class ExpansionService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != curPkg &&
             !isFurniturePkg(pkg)
         ) {
-            pvMark = "window changed: $pkg"
+            pvMark = "cambió la ventana: $pkg"
             hidePanel(); hidePreview()
         }
         // The probe stands in front of every gate (1.9.7): a text event
@@ -267,16 +267,16 @@ class ExpansionService : AccessibilityService() {
         // each gate leaves its name as the stage. Until now a blocked
         // or paused app left no trace at all, indistinguishable from
         // an event that never arrived.
-        if (isTextEvent(event)) noteProbe(pkg, event, null, -1, "received")
+        if (isTextEvent(event)) noteProbe(pkg, event, null, -1, "recibido")
         // The owner's off switch (the doors menu): while Lemma is turned
         // off, the engine sees nothing and draws nothing.
         if (prefs.enginePaused) {
-            if (isTextEvent(event)) prefs.probeStage = "paused"
-            pvMark = "paused"; hidePreview(); hidePanel(); pending = null; return
+            if (isTextEvent(event)) prefs.probeStage = "en pausa"
+            pvMark = "en pausa"; hidePreview(); hidePanel(); pending = null; return
         }
         if (!prefs.appAllowed(pkg)) {
-            if (isTextEvent(event)) prefs.probeStage = "blocked by app filter"
-            pvMark = "app filter"; hidePreview(); return
+            if (isTextEvent(event)) prefs.probeStage = "bloqueado por el filtro de apps"
+            pvMark = "filtro de apps"; hidePreview(); return
         }
         val node = eventEditNode(event) ?: focusedEditNode(pkg) ?: run {
             // Only a text event that finds no field means the field
@@ -285,7 +285,7 @@ class ExpansionService : AccessibilityService() {
             // the field the preview serves, and no longer kills it.
             if (isTextEvent(event)) {
                 noteProbe(pkg, event, null, -1)
-                pvMark = "the field was lost"
+                pvMark = "se perdió el campo"
                 hidePreview()
             }
             return
@@ -293,8 +293,8 @@ class ExpansionService : AccessibilityService() {
         // Password fields are out of bounds unless the user opts in: there
         // is nothing to gain by expanding text where a password is typed.
         if (node.isPassword && !prefs.workInPasswords) {
-            if (isTextEvent(event)) prefs.probeStage = "password field"
-            pvMark = "password field"; hidePreview(); pending = null; return
+            if (isTextEvent(event)) prefs.probeStage = "campo de contraseña"
+            pvMark = "campo de contraseña"; hidePreview(); pending = null; return
         }
         val bounds = Rect()
         try { node.getBoundsInScreen(bounds) } catch (_: Exception) {}
@@ -350,7 +350,7 @@ class ExpansionService : AccessibilityService() {
             // even an event that never reaches the matcher leaves its
             // numbers behind.
             val diary = org.json.JSONObject()
-            diary.put("k", if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) "text" else "selection")
+            diary.put("k", if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) "texto" else "selección")
             diary.put("s", sel); diary.put("l", text.length)
             probeMerge(pkg, diary)
         }
@@ -399,13 +399,13 @@ class ExpansionService : AccessibilityService() {
      * search remains as the fallback it always was.
      */
     private fun probeTypeName(t: Int): String = when (t) {
-        AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> "text changed"
-        AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> "selection changed"
-        AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "window changed"
-        AccessibilityEvent.TYPE_VIEW_CLICKED -> "clicked"
-        AccessibilityEvent.TYPE_VIEW_FOCUSED -> "focused"
-        AccessibilityEvent.TYPE_WINDOWS_CHANGED -> "windows changed"
-        else -> "type $t"
+        AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> "texto cambiado"
+        AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> "selección cambiada"
+        AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "ventana cambiada"
+        AccessibilityEvent.TYPE_VIEW_CLICKED -> "tocado"
+        AccessibilityEvent.TYPE_VIEW_FOCUSED -> "enfocado"
+        AccessibilityEvent.TYPE_WINDOWS_CHANGED -> "ventanas cambiadas"
+        else -> "tipo $t"
     }
 
     /**
@@ -439,13 +439,13 @@ class ExpansionService : AccessibilityService() {
     }
 
     /** The probe's handler-level write, throttled to one per second. */
-    private fun noteProbe(pkg: String, event: AccessibilityEvent, node: AccessibilityNodeInfo?, textLen: Int, stage: String = "read") {
+    private fun noteProbe(pkg: String, event: AccessibilityEvent, node: AccessibilityNodeInfo?, textLen: Int, stage: String = "leído") {
         val now = System.currentTimeMillis()
         // Throttled to one write per second, with one exception: a
         // "read" that completes a "received" written moments earlier
         // always lands, or the front write would starve the very
         // reading it exists to announce.
-        if (now - prefs.probeAt < 1000 && !(prefs.probeStage == "received" && stage == "read")) return
+        if (now - prefs.probeAt < 1000 && !(prefs.probeStage == "recibido" && stage == "leído")) return
         prefs.probeAt = now
         prefs.probePkg = pkg
         prefs.probeType = probeTypeName(event.eventType)
@@ -557,7 +557,7 @@ class ExpansionService : AccessibilityService() {
             if (w.length >= 2) {
                 val found = findShortcut(w)
                 val gate = if (found != null) {
-                    if (eff(found.oTrigger, prefs.expandOnTrigger)) "open" else "shut"
+                    if (eff(found.oTrigger, prefs.expandOnTrigger)) "abierta" else "cerrada"
                 } else ""
                 val now = System.currentTimeMillis()
                 prefs.probeWord = w
@@ -579,7 +579,7 @@ class ExpansionService : AccessibilityService() {
             val (word, start) = wordBefore(text, sel - 1)
             if (word.isNotEmpty()) {
                 val p = findShortcut(word)
-                if (p != null) prefs.probeStage = "match: ${p.shortcut}"
+                if (p != null) prefs.probeStage = "coincide: ${p.shortcut}"
                 if (p != null && eff(p.oTrigger, prefs.expandOnTrigger)) {
                     if (p.kind == 1) { showChooser(p, node, start, sel - 1, pkg, trigger); return }
                     if (p.kind == 2) { runAction(node, p, start, sel, start + word.length + 1, pkg); return }
@@ -609,11 +609,11 @@ class ExpansionService : AccessibilityService() {
             // the standing card's word still stands at its birth
             // place, the card stays and this reading passes.
             if (pvSpanHolds(text, pkg)) return
-            graceHide("the word left the cursor"); pending = null; return
+            graceHide("la palabra dejó el cursor"); pending = null; return
         }
         val p = findShortcut(word)
         if (p != null) {
-            prefs.probeStage = "match: ${p.shortcut}"
+            prefs.probeStage = "coincide: ${p.shortcut}"
             if (p.kind == 0 && eff(p.oInstant, prefs.instantDefault)) {
                 expand(node, p, typed = word, start = start, end = sel, trigger = null, pkg = pkg, fieldText = text)
                 return
@@ -626,7 +626,7 @@ class ExpansionService : AccessibilityService() {
                 // previous word must not survive into a state it no longer
                 // describes.
                 pending = null
-                pvMark = "preview is off"
+                pvMark = "vista previa apagada"
                 hidePreview()
             }
             return
@@ -649,7 +649,7 @@ class ExpansionService : AccessibilityService() {
         // cursor word is something else does not kill a card whose
         // own word still stands untouched at its birth place.
         if (pvSpanHolds(text, pkg)) return
-        graceHide("word is no shortcut: $word")
+        graceHide("la palabra no es atajo: $word")
     }
 
     // -------------------------------------------------------------- expansion
@@ -659,7 +659,7 @@ class ExpansionService : AccessibilityService() {
         start: Int, end: Int, trigger: Char?, pkg: String,
         fieldText: String
     ) {
-        pvMark = "it expanded"; hidePreview(); hidePanel()
+        pvMark = "se expandió"; hidePreview(); hidePanel()
         var body = p.phrase
         if (eff(p.oSmartCase, prefs.smartCase)) body = Variables.smartCase(typed, body)
         val (withVars, cursorInBody) = Variables.apply(body, this)
@@ -689,10 +689,10 @@ class ExpansionService : AccessibilityService() {
         else null
 
         if (tryReplace(node, pkg, newText, newSel, start, end, insertion)) {
-            prefs.probeStage = "expanded"
+            prefs.probeStage = "expandida"
             noteSuccess(pkg, p.id); noteUndoArmed(); return
         }
-        prefs.probeStage = "write failed"
+        prefs.probeStage = "la escritura falló"
         prefs.noteFailure(pkg)
     }
 
@@ -718,7 +718,7 @@ class ExpansionService : AccessibilityService() {
     private fun pasteImageOnTarget(p: Phrase) {
         val resolved = resolveTargetNode() ?: run {
             assistantTarget?.let { prefs.noteFailure(it.pkg) }
-            showPanelMessage("The image was not pasted", "That field could not be reached. Tap the field, then open the assistant again.")
+            showPanelMessage("La imagen no se pegó", "No se pudo llegar a ese campo. Toca el campo y abre el asistente de nuevo.")
             return
         }
         val (node, target) = resolved
@@ -847,7 +847,7 @@ class ExpansionService : AccessibilityService() {
                 node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
             } catch (_: Exception) {}
         }
-        reportText?.let { showPanelMessage("Count", it) }
+        reportText?.let { showPanelMessage("Conteo", it) }
         return st
     }
 
@@ -875,11 +875,11 @@ class ExpansionService : AccessibilityService() {
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
                 UndoState(pkg, fieldText, after, undoBeforeSel, System.currentTimeMillis(), afterSel = armSel)
             else null
-            prefs.probeStage = "action ran"
+            prefs.probeStage = "la acción corrió"
             noteSuccess(pkg, p.id)
             noteUndoArmed()
         } else {
-            prefs.probeStage = "action failed"
+            prefs.probeStage = "la acción falló"
             prefs.noteFailure(pkg)
         }
     }
@@ -889,7 +889,7 @@ class ExpansionService : AccessibilityService() {
         val resolved = resolveTargetNode()
         if (resolved == null) {
             assistantTarget?.let { prefs.noteFailure(it.pkg) }
-            showPanelMessage("The action did not run", "That field could not be reached. Tap the field, then open the assistant again.")
+            showPanelMessage("La acción no se ejecutó", "No se pudo llegar a ese campo. Toca el campo y abre el asistente de nuevo.")
             return
         }
         val (node, target) = resolved
@@ -911,11 +911,11 @@ class ExpansionService : AccessibilityService() {
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
                 UndoState(pkg, cur, after, sel, System.currentTimeMillis(), afterSel = armSel)
             else null
-            prefs.probeStage = "action ran"
+            prefs.probeStage = "la acción corrió"
             noteSuccess(pkg, p.id)
             noteUndoArmed()
         } else if (pkg.isNotEmpty()) {
-            prefs.probeStage = "action failed"
+            prefs.probeStage = "la acción falló"
             prefs.noteFailure(pkg)
         }
     }
@@ -1016,8 +1016,8 @@ class ExpansionService : AccessibilityService() {
         // Actions never undo from a keystroke guess (see UndoState).
         if (!u.autoUndo) return false
         // Another app's field is never this expansion's field.
-        if (pkg != u.pkg) { prefs.probeUndo = "lost: another app"; val r = org.json.JSONObject(); r.put("u", "lost: another app"); probeMerge(u.pkg, r); lastUndo = null; return false }
-        if (System.currentTimeMillis() - u.at > 10_000) { prefs.probeUndo = "lost: too late"; val r = org.json.JSONObject(); r.put("u", "lost: too late"); probeMerge(u.pkg, r); lastUndo = null; return false }
+        if (pkg != u.pkg) { prefs.probeUndo = "perdido: otra app"; val r = org.json.JSONObject(); r.put("u", "perdido: otra app"); probeMerge(u.pkg, r); lastUndo = null; return false }
+        if (System.currentTimeMillis() - u.at > 10_000) { prefs.probeUndo = "perdido: demasiado tarde"; val r = org.json.JSONObject(); r.put("u", "perdido: demasiado tarde"); probeMerge(u.pkg, r); lastUndo = null; return false }
         // The one true undo backspace, proven three ways: same field's
         // text, the cursor exactly one step behind where the expansion
         // left it, and the text missing exactly the character that stood
@@ -1029,8 +1029,8 @@ class ExpansionService : AccessibilityService() {
         if (a in 1..u.afterText.length && sel == a - 1 &&
             text == u.afterText.removeRange(a - 1, a)
         ) {
-            prefs.probeUndo = "fired"
-            val r = org.json.JSONObject(); r.put("u", "fired"); probeMerge(u.pkg, r)
+            prefs.probeUndo = "disparado"
+            val r = org.json.JSONObject(); r.put("u", "disparado"); probeMerge(u.pkg, r)
             lastUndo = null
             echoPkg = u.pkg; echoText = u.beforeText
             echoUntil = System.currentTimeMillis() + 1500
@@ -1038,8 +1038,8 @@ class ExpansionService : AccessibilityService() {
             return true
         }
         if (text != u.afterText) {
-            prefs.probeUndo = "lost: the field text changed"
-            val r = org.json.JSONObject(); r.put("u", "lost: the field text changed"); probeMerge(u.pkg, r)
+            prefs.probeUndo = "perdido: el texto del campo cambió"
+            val r = org.json.JSONObject(); r.put("u", "perdido: el texto del campo cambió"); probeMerge(u.pkg, r)
             lastUndo = null
         }
         return false
@@ -1095,7 +1095,7 @@ class ExpansionService : AccessibilityService() {
         val resolved = resolveTargetNode()
         if (resolved == null) {
             assistantTarget?.let { prefs.noteFailure(it.pkg) }
-            showPanelMessage("The text was not inserted", "That field could not be reached. Tap the field, then open the assistant again.")
+            showPanelMessage("El texto no se insertó", "No se pudo llegar a ese campo. Toca el campo y abre el asistente de nuevo.")
             return
         }
         val (node, target) = resolved
@@ -1315,14 +1315,14 @@ class ExpansionService : AccessibilityService() {
         // word churned the card and restarted its clock, and the
         // card is a door to be tapped, not a hint to be glimpsed.
         if (previewView != null && previewForId == p.id) return
-        pvMark = "another word took the slot"
+        pvMark = "otra palabra tomó el sitio"
         hidePreview()
         previewForId = p.id
         val lay = card()
         val label = when (p.kind) {
-            1 -> "${p.shortcut}  ·  list · ${bookListCounts[p.id] ?: db.listItems(p.id).size}"
-            2 -> "${p.shortcut}  →  action · ${Actions.decode(p.phrase).size} steps"
-            3 -> "${p.shortcut}  →  image"
+            1 -> "${p.shortcut}  ·  lista · ${bookListCounts[p.id] ?: db.listItems(p.id).size}"
+            2 -> "${p.shortcut}  →  acción · ${Actions.decode(p.phrase).size} pasos"
+            3 -> "${p.shortcut}  →  imagen"
             else -> "${p.shortcut}  →  ${ellip(p.phrase, 60)}"
         }
         val tv = row(label, 15f, bold = true)
@@ -1331,9 +1331,9 @@ class ExpansionService : AccessibilityService() {
             // The tap acts on the field as it is NOW: the word is re-read
             // from the node and must still be this shortcut, or the tap
             // belongs to a state that no longer exists and does nothing.
-            val node = focusedEditNode(curPkg) ?: run { notePvHide("tap: no field found"); return@OnClickListener }
-            val pkg = node.packageName?.toString() ?: run { notePvHide("tap: no field found"); return@OnClickListener }
-            val text = node.text?.toString() ?: run { notePvHide("tap: no field found"); return@OnClickListener }
+            val node = focusedEditNode(curPkg) ?: run { notePvHide("toque: no se encontró el campo"); return@OnClickListener }
+            val pkg = node.packageName?.toString() ?: run { notePvHide("toque: no se encontró el campo"); return@OnClickListener }
+            val text = node.text?.toString() ?: run { notePvHide("toque: no se encontró el campo"); return@OnClickListener }
             val sel = node.textSelectionStart.coerceIn(0, text.length)
             val (word, start) = wordBefore(text, sel)
             // The tap has two doors (1.9.18): the word at the cursor,
@@ -1346,7 +1346,7 @@ class ExpansionService : AccessibilityService() {
             val atSpan = !atCursor && pvSpanHolds(text, pkg) &&
                 pvWord.equals(p.shortcut, ignoreCase = true)
             if (!atCursor && !atSpan) {
-                notePvHide("tap: the word had moved")
+                notePvHide("toque: la palabra se había movido")
                 return@OnClickListener
             }
             val tWord = if (atCursor) word else pvWord
@@ -1394,10 +1394,10 @@ class ExpansionService : AccessibilityService() {
             suggestions(pendingTyped, prefs.suggestionMax).any { it.id != p.id }
         val hint = row(
             when {
-                p.kind == 1 -> "Tap to choose"
-                hasFamily -> "Tap to choose"
-                p.kind == 2 -> "Tap to run"
-                else -> "Tap to insert"
+                p.kind == 1 -> "Toca para elegir"
+                hasFamily -> "Toca para elegir"
+                p.kind == 2 -> "Toca para ejecutar"
+                else -> "Toca para insertar"
             }, 11f
         )
         hint.setTextColor(Ui.MUTED)
@@ -1409,7 +1409,7 @@ class ExpansionService : AccessibilityService() {
         previewView = lay
         prefs.probePvShowWord = p.shortcut
         prefs.probePvShowAt = System.currentTimeMillis()
-        pvLog("shown “${p.shortcut}”")
+        pvLog("mostrada «${p.shortcut}»")
         // Pin the card to its birth span (1.9.18): the word the
         // matcher just read, at the place it read it. There is no
         // timer anymore: the thirty-second backstop of 1.9.14 is
@@ -1429,7 +1429,7 @@ class ExpansionService : AccessibilityService() {
     // through hidePreview like everything else.
     private fun scheduleChipHide() {
         chipHideRunnable?.let { handler.removeCallbacks(it) }
-        val r = Runnable { pvMark = "the chip's time ran out"; hidePreview() }
+        val r = Runnable { pvMark = "se acabó el tiempo de la ficha"; hidePreview() }
         chipHideRunnable = r
         handler.postDelayed(r, 8_000)
     }
@@ -1448,8 +1448,8 @@ class ExpansionService : AccessibilityService() {
      *  stays; Survival still reads how each undo ended. */
     private fun noteUndoArmed() {
         if (lastUndo == null) return
-        prefs.probeUndo = "armed"
-        val armedRec = org.json.JSONObject(); armedRec.put("u", "armed")
+        prefs.probeUndo = "armado"
+        val armedRec = org.json.JSONObject(); armedRec.put("u", "armado")
         probeMerge(lastUndo!!.pkg, armedRec)
     }
 
@@ -1457,7 +1457,7 @@ class ExpansionService : AccessibilityService() {
         val u = lastUndo ?: return
         if (System.currentTimeMillis() - u.at > 30_000) { lastUndo = null; return }
         val node = focusedEditNode(u.pkg) ?: return
-        pvMark = "undo was tapped"
+        pvMark = "se tocó deshacer"
         hidePreview()
         // Proven before it writes: the field in front must be the field the
         // expansion happened in, still holding the expansion's text. Until
@@ -1485,13 +1485,13 @@ class ExpansionService : AccessibilityService() {
         if (previewView != null && standing != null && word.startsWith(standing) &&
             matches.size == chipCount
         ) return
-        pvMark = "the suggestion chip took the slot"
+        pvMark = "la ficha de sugerencias tomó el sitio"
         hidePreview()
         chipWord = word
         chipCount = matches.size
         val lay = card()
-        val noun = if (matches.size == 1) "shortcut" else "shortcuts"
-        val tv = row("${matches.size} $noun for “$word”", 15f, bold = true)
+        val noun = if (matches.size == 1) "atajo" else "atajos"
+        val tv = row("${matches.size} $noun para «$word»", 15f, bold = true)
         tv.setTextColor(Ui.GOLD)
         tv.setOnClickListener { showSuggestionList(matches, word) }
         lay.setOnClickListener { showSuggestionList(matches, word) }
@@ -1503,7 +1503,7 @@ class ExpansionService : AccessibilityService() {
 
     private fun schedulePreviewHide() {
         hidePreviewRunnable?.let { handler.removeCallbacks(it) }
-        val r = Runnable { pvMark = "the preview seconds ran out"; hidePreview() }
+        val r = Runnable { pvMark = "se acabaron los segundos de la vista previa"; hidePreview() }
         hidePreviewRunnable = r
         handler.postDelayed(r, (prefs.previewSeconds * 1000).toLong())
     }
@@ -1556,8 +1556,8 @@ class ExpansionService : AccessibilityService() {
                 host.gravity = android.view.Gravity.CENTER_VERTICAL
                 tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 host.addView(tv)
-                host.addView(iconButton(R.drawable.ic_edit, "Edit ${rec.shortcut}") { onEditRecord?.invoke(rec) })
-                host.addView(iconButton(R.drawable.ic_trash, "Delete ${rec.shortcut}") { onDeleteRecord?.invoke(rec) })
+                host.addView(iconButton(R.drawable.ic_edit, "Editar ${rec.shortcut}") { onEditRecord?.invoke(rec) })
+                host.addView(iconButton(R.drawable.ic_trash, "Eliminar ${rec.shortcut}") { onDeleteRecord?.invoke(rec) })
                 inner.addView(host)
             }
         }
@@ -1565,7 +1565,7 @@ class ExpansionService : AccessibilityService() {
         scroll.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 280))
         lay.addView(scroll)
         sep(lay)
-        val close = row("Close", 14f)
+        val close = row("Cerrar", 14f)
         close.setTextColor(Ui.MUTED)
         close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
@@ -1582,7 +1582,7 @@ class ExpansionService : AccessibilityService() {
         lay.addView(row(title, 15f, bold = true).apply { setTextColor(Ui.GOLD) })
         lay.addView(row(message, 14f))
         sep(lay)
-        val close = row("Close", 14f)
+        val close = row("Cerrar", 14f)
         close.setTextColor(Ui.MUTED)
         close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
@@ -1611,9 +1611,9 @@ class ExpansionService : AccessibilityService() {
 
     /** The one-line name a record wears in the floating lists. */
     private fun suggestionLabel(p: Phrase): String = when (p.kind) {
-        1 -> "${p.shortcut}  ·  list · ${bookListCounts[p.id] ?: 0}"
-        2 -> "${p.shortcut}  ·  action · ${Actions.decode(p.phrase).size} steps"
-        3 -> "${p.shortcut}  ·  image"
+        1 -> "${p.shortcut}  ·  lista · ${bookListCounts[p.id] ?: 0}"
+        2 -> "${p.shortcut}  ·  acción · ${Actions.decode(p.phrase).size} pasos"
+        3 -> "${p.shortcut}  ·  imagen"
         else -> "${p.shortcut}  →  ${ellip(p.phrase, 50)}"
     }
 
@@ -1645,8 +1645,8 @@ class ExpansionService : AccessibilityService() {
         host.gravity = Gravity.CENTER_VERTICAL
         tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         host.addView(tv)
-        host.addView(iconButton(R.drawable.ic_edit, "Edit ${p.shortcut}") { showRecordEditor(p, matches, typed) })
-        host.addView(iconButton(R.drawable.ic_trash, "Delete ${p.shortcut}") { showDeleteConfirm(p, matches, typed) })
+        host.addView(iconButton(R.drawable.ic_edit, "Editar ${p.shortcut}") { showRecordEditor(p, matches, typed) })
+        host.addView(iconButton(R.drawable.ic_trash, "Eliminar ${p.shortcut}") { showDeleteConfirm(p, matches, typed) })
         return host
     }
 
@@ -1691,7 +1691,7 @@ class ExpansionService : AccessibilityService() {
             lay.addView(recordRow(p, matches, typed))
         }
         if (sugg.isNotEmpty()) {
-            val head = row("Suggestions", 14f, bold = true)
+            val head = row("Sugerencias", 14f, bold = true)
             head.setTextColor(Ui.GOLD)
             if (exact.isNotEmpty()) {
                 val hlp = LinearLayout.LayoutParams(
@@ -1714,7 +1714,7 @@ class ExpansionService : AccessibilityService() {
             lay.addView(scroll)
         }
         sep(lay)
-        val close = row("Close", 14f)
+        val close = row("Cerrar", 14f)
         close.setTextColor(Ui.MUTED)
         close.gravity = Gravity.CENTER
         close.setOnClickListener { hidePanel() }
@@ -1733,19 +1733,19 @@ class ExpansionService : AccessibilityService() {
     private fun showDeleteConfirm(p: Phrase, matches: List<Phrase>, typed: String = "") {
         hidePanel(); hidePreview()
         val lay = card()
-        lay.addView(row("Delete “${p.shortcut}”?", 15f, bold = true).apply { setTextColor(Ui.GOLD) })
+        lay.addView(row("¿Eliminar «${p.shortcut}»?", 15f, bold = true).apply { setTextColor(Ui.GOLD) })
         lay.addView(row(suggestionLabel(p), 14f))
         sep(lay)
         val buttons = LinearLayout(this)
         buttons.orientation = LinearLayout.HORIZONTAL
-        val cancel = row("Cancel", 14f)
+        val cancel = row("Cancelar", 14f)
         cancel.setTextColor(Ui.MUTED)
         cancel.gravity = android.view.Gravity.CENTER
         pressableRow(cancel)
         cancel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         cancel.setOnClickListener { showSuggestionList(matches, typed) }
         buttons.addView(cancel)
-        val del = row("Delete", 14f, bold = true)
+        val del = row("Eliminar", 14f, bold = true)
         del.setTextColor(Ui.RED_SOFT)
         del.gravity = android.view.Gravity.CENTER
         pressableRow(del)
@@ -1755,7 +1755,7 @@ class ExpansionService : AccessibilityService() {
             db.delete(p.id)
             ensureBook()
             val rest = matches.filter { it.id != p.id }
-            if (rest.isEmpty()) showPanelMessage("Deleted", "“${p.shortcut}” is gone.")
+            if (rest.isEmpty()) showPanelMessage("Eliminado", "«${p.shortcut}» ya no está.")
             else showSuggestionList(rest, typed)
         }
         buttons.addView(del)
@@ -1775,7 +1775,7 @@ class ExpansionService : AccessibilityService() {
     private fun showRecordEditor(p: Phrase, matches: List<Phrase>, typed: String = "") {
         hidePanel(); hidePreview()
         val lay = card()
-        lay.addView(row("Edit", 15f, bold = true).apply { setTextColor(Ui.GOLD) })
+        lay.addView(row("Editar", 15f, bold = true).apply { setTextColor(Ui.GOLD) })
         fun fieldLabel(s: String) {
             val tv = row(s, 12f)
             tv.setTextColor(Ui.MUTED)
@@ -1806,25 +1806,25 @@ class ExpansionService : AccessibilityService() {
             lay.addView(et)
             return et
         }
-        fieldLabel("Shortcut")
+        fieldLabel("Atajo")
         val scField = field(p.shortcut, single = true)
         var bodyField: EditText? = null
         when (p.kind) {
             3 -> {
-                val note = row("The picture itself changes in the app; here you rename its shortcut.", 13f)
+                val note = row("La imagen misma se cambia en la app; aquí le cambias el nombre a su atajo.", 13f)
                 note.setTextColor(Ui.MUTED)
                 lay.addView(note)
             }
             1 -> {
-                fieldLabel("Items, one per line")
+                fieldLabel("Elementos, uno por línea")
                 bodyField = field(db.listItems(p.id).joinToString("\n"), single = false)
             }
             2 -> {
-                fieldLabel("Steps, one per line")
+                fieldLabel("Pasos, uno por línea")
                 bodyField = field(p.phrase, single = false)
             }
             else -> {
-                fieldLabel("Phrase")
+                fieldLabel("Frase")
                 bodyField = field(p.phrase, single = false)
             }
         }
@@ -1839,14 +1839,14 @@ class ExpansionService : AccessibilityService() {
         sep(lay)
         val buttons = LinearLayout(this)
         buttons.orientation = LinearLayout.HORIZONTAL
-        val cancel = row("Cancel", 14f)
+        val cancel = row("Cancelar", 14f)
         cancel.setTextColor(Ui.MUTED)
         cancel.gravity = android.view.Gravity.CENTER
         pressableRow(cancel)
         cancel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         cancel.setOnClickListener { showSuggestionList(matches, typed) }
         buttons.addView(cancel)
-        val save = row("Save", 14f, bold = true)
+        val save = row("Guardar", 14f, bold = true)
         save.setTextColor(Ui.GOLD)
         save.gravity = android.view.Gravity.CENTER
         pressableRow(save)
@@ -1858,10 +1858,10 @@ class ExpansionService : AccessibilityService() {
             when {
                 !ShortcutRule.valid(sc) -> fail(ShortcutRule.MESSAGE)
                 sc.length < prefs.minCommandLength ->
-                    fail("Commands need at least ${prefs.minCommandLength} characters (Settings).")
-                clash != null && clash.id != p.id -> fail("“$sc” already exists.")
-                p.kind == 0 && body.isBlank() -> fail("The phrase is empty.")
-                p.kind == 2 && body.isBlank() -> fail("The steps are empty.")
+                    fail("Los comandos necesitan al menos ${prefs.minCommandLength} caracteres (Ajustes).")
+                clash != null && clash.id != p.id -> fail("«$sc» ya existe.")
+                p.kind == 0 && body.isBlank() -> fail("La frase está vacía.")
+                p.kind == 2 && body.isBlank() -> fail("Los pasos están vacíos.")
                 else -> {
                     val updated: Phrase = when (p.kind) {
                         1 -> {
@@ -1910,7 +1910,7 @@ class ExpansionService : AccessibilityService() {
         if (items.isEmpty()) {
             // A list with no items used to answer its shortcut with total
             // silence: the trigger typed, nothing happened, nothing said.
-            showPanelMessage(p.shortcut, "This list is empty. Add its items in the Lemma app.")
+            showPanelMessage(p.shortcut, "Esta lista está vacía. Añade sus elementos en la app de Lemma.")
             return
         }
         val capturedStart = start
@@ -1975,9 +1975,9 @@ class ExpansionService : AccessibilityService() {
         // clipboard, passwords and one-time codes included, into copies
         // that could never be deleted.
         val lay = card()
-        lay.addView(row("Lemma assistant", 16f, bold = true).apply { setTextColor(Ui.GOLD) })
+        lay.addView(row("Asistente de Lemma", 16f, bold = true).apply { setTextColor(Ui.GOLD) })
         val search = EditText(this)
-        search.hint = "Search phrases"
+        search.hint = "Buscar frases"
         search.setTextColor(Ui.TEXT)
         search.setHintTextColor(Ui.MUTED)
         search.textSize = 15f
@@ -2013,14 +2013,14 @@ class ExpansionService : AccessibilityService() {
             if (query.isEmpty()) {
                 val clip = Variables.clipboardText(this)
                 if (clip.isNotBlank()) {
-                    val tv = row("Clipboard  →  ${ellip(clip, 50)}", 15f)
+                    val tv = row("Portapapeles  →  ${ellip(clip, 50)}", 15f)
                     tv.setTextColor(Ui.GOLD)
                     tv.setOnClickListener {
                         hidePanel()
                         handler.postDelayed({ insertIntoField(clip) }, 40)
                     }
                     addRow(tv)
-                    val saveTv = row("Save the current clipboard as a copy", 14f)
+                    val saveTv = row("Guardar el portapapeles actual como copia", 14f)
                     saveTv.setOnClickListener {
                         val now = Variables.clipboardText(this)
                         if (now.isNotBlank()) { prefs.addClip(now); fill(db.allPhrases()) }
@@ -2029,7 +2029,7 @@ class ExpansionService : AccessibilityService() {
                 }
                 for (saved in prefs.clipHistory()) {
                     if (saved == clip) continue
-                    val tv = row("Saved copy  →  ${ellip(saved, 50)}", 15f)
+                    val tv = row("Copia guardada  →  ${ellip(saved, 50)}", 15f)
                     tv.setOnClickListener {
                         hidePanel()
                         handler.postDelayed({ insertIntoField(saved) }, 40)
@@ -2040,7 +2040,7 @@ class ExpansionService : AccessibilityService() {
                         fill(db.allPhrases())
                         true
                     }
-                    tv.contentDescription = "Saved copy. Hold to remove it."
+                    tv.contentDescription = "Copia guardada. Mantén para quitarla."
                     addRow(tv)
                 }
             }
@@ -2073,7 +2073,7 @@ class ExpansionService : AccessibilityService() {
                     val ilp = LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40))
                     ilp.rightMargin = Ui.dp(this, 10)
                     host.addView(iv, ilp)
-                    val tv = row("$pin${p.shortcut}  ·  image", 15f)
+                    val tv = row("$pin${p.shortcut}  ·  imagen", 15f)
                     tv.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12))
                     host.addView(tv)
                     host.setOnClickListener {
@@ -2085,8 +2085,8 @@ class ExpansionService : AccessibilityService() {
                     continue
                 }
                 val label = when (p.kind) {
-                    1 -> "$pin${p.shortcut}  ·  list · ${bookListCounts[p.id] ?: db.listItems(p.id).size}"
-                    2 -> "$pin${p.shortcut}  ·  action · ${Actions.decode(p.phrase).size} steps"
+                    1 -> "$pin${p.shortcut}  ·  lista · ${bookListCounts[p.id] ?: db.listItems(p.id).size}"
+                    2 -> "$pin${p.shortcut}  ·  acción · ${Actions.decode(p.phrase).size} pasos"
                     else -> "$pin${p.shortcut}  →  ${ellip(p.phrase, 50)}"
                 }
                 val tv = row(label, 15f)
@@ -2099,7 +2099,7 @@ class ExpansionService : AccessibilityService() {
                     } else if (p.kind == 1) {
                         val items = db.listItems(p.id)
                         if (items.isEmpty()) {
-                            showPanelMessage(p.shortcut, "This list is empty. Add its items in the Lemma app.")
+                            showPanelMessage(p.shortcut, "Esta lista está vacía. Añade sus elementos en la app de Lemma.")
                         } else {
                             val shown = items.map { ellip(it, 60) }
                             showPanel(p.shortcut, shown, onLongPick = { openEditor(p) }) { i ->
@@ -2113,14 +2113,14 @@ class ExpansionService : AccessibilityService() {
                 addRow(tv)
             }
             if (list.size > 60) {
-                addRow(row("${list.size - 60} more. Keep typing to narrow it down.", 14f))
+                addRow(row("${list.size - 60} más. Sigue escribiendo para acotar.", 14f))
             }
             if (list.isEmpty()) {
                 // Two different facts, two different sentences: an empty
                 // library is not a failed search.
                 addRow(row(
-                    if (query.isEmpty()) "No phrases yet. Create them in the Lemma app."
-                    else "Nothing matches “$query”.",
+                    if (query.isEmpty()) "Aún no hay frases. Créalas en la app de Lemma."
+                    else "Nada coincide con «$query».",
                     14f
                 ))
             }
@@ -2146,7 +2146,7 @@ class ExpansionService : AccessibilityService() {
             }
         }
         sep(lay)
-        val close = row("Close", 14f)
+        val close = row("Cerrar", 14f)
         close.setTextColor(Ui.MUTED)
         close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
@@ -2211,7 +2211,7 @@ class ExpansionService : AccessibilityService() {
         pvPkg = null; pvWord = ""; pvStart = -1
         chipWord = null
         chipCount = 0
-        if (wasStanding) notePvHide(pvMark ?: "unmarked")
+        if (wasStanding) notePvHide(pvMark ?: "sin marca")
         pvMark = null
     }
 

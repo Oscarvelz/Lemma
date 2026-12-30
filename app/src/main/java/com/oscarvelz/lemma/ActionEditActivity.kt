@@ -28,7 +28,7 @@ class ActionEditActivity : Activity() {
     private var pinned: Boolean = false
     private var category: String = ""
     private var categorySetter: ((String) -> Unit)? = null
-    private var openFamily: String = "Select"
+    private var openFamily: String = "Seleccionar"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,20 +64,20 @@ class ActionEditActivity : Activity() {
     private fun buildUi() {
         val screen = Ui.pinnedScreen(this)
         val root = screen.column
-        Ui.title(root, if (editingId == 0L) "New action" else "Edit action")
-        Ui.subtitle(root, "Type the shortcut and the action runs over the text in the field: select, copy, delete, transform.")
+        Ui.title(root, if (editingId == 0L) "Acción nueva" else "Editar acción")
+        Ui.subtitle(root, "Escribe el atajo y la acción corre sobre el texto del campo: seleccionar, copiar, borrar, transformar.")
 
         val main = Ui.card(root)
-        Ui.sectionLabel(main, "The action")
-        shortcutField = Ui.field(main, "Shortcut, e.g. sel3")
-        noteField = Ui.field(main, "Note (optional)")
+        Ui.sectionLabel(main, "La acción")
+        shortcutField = Ui.field(main, "Atajo, por ejemplo sel3")
+        noteField = Ui.field(main, "Nota (opcional)")
         categorySetter = Ui.categoryRow(this, main, db, "") { category = it }
-        pinSwitch = Ui.switchRow(main, "Pin to the top of every list", pinned) { pinned = it }
+        pinSwitch = Ui.switchRow(main, "Fijar al principio de cada lista", pinned) { pinned = it }
         errorLine = Ui.text(main, "", 13f, Ui.RED_SOFT)
         errorLine.visibility = View.GONE
 
         val stepsCard = Ui.card(root)
-        Ui.sectionLabel(stepsCard, "Steps, in the order they run")
+        Ui.sectionLabel(stepsCard, "Pasos, en el orden en que corren")
         stepsBox = LinearLayout(this)
         stepsBox.orientation = LinearLayout.VERTICAL
         stepsCard.addView(stepsBox)
@@ -88,11 +88,11 @@ class ActionEditActivity : Activity() {
 
         if (editingId != 0L) {
             val danger = Ui.card(root, gapBefore = 12)
-            Ui.sectionLabel(danger, "Danger", Ui.RED_SOFT)
-            Ui.dangerButton(danger, "Delete this action") {
+            Ui.sectionLabel(danger, "Peligro", Ui.RED_SOFT)
+            Ui.dangerButton(danger, "Eliminar esta acción") {
                 Ui.confirm(
-                    this, "Delete “${shortcutField.text}”?", null,
-                    confirmLabel = "Delete", danger = true
+                    this, "¿Eliminar «${shortcutField.text}»?", null,
+                    confirmLabel = "Eliminar", danger = true
                 ) { db.delete(editingId); finish() }
             }
         }
@@ -103,14 +103,14 @@ class ActionEditActivity : Activity() {
         summaryLine.setPadding(0, 0, 0, Ui.dp(this, 6))
         summaryLine.visibility = View.GONE
         screen.bar.addView(summaryLine)
-        Ui.button(screen.bar, "Save") { save() }
+        Ui.button(screen.bar, "Guardar") { save() }
         renderSteps()
     }
 
     /** The catalogue as collapsible families; one open at a time. */
     private fun buildCatalogue(host: LinearLayout) {
         host.removeAllViews()
-        Ui.sectionLabel(host, "Add a step")
+        Ui.sectionLabel(host, "Añadir un paso")
         val families = Actions.CATALOG.map { it.family }.distinct()
         for (family in families) {
             val defs = Actions.CATALOG.filter { it.family == family }
@@ -176,7 +176,7 @@ class ActionEditActivity : Activity() {
         if (!::stepsBox.isInitialized) return
         stepsBox.removeAllViews()
         if (steps.isEmpty()) {
-            Ui.text(stepsBox, "No steps yet. Add the first one below.", 14f, Ui.MUTED)
+            Ui.text(stepsBox, "Aún no hay pasos. Añade el primero abajo.", 14f, Ui.MUTED)
         } else {
             steps.forEachIndexed { i, step ->
                 val rowLay = Ui.rowCard(stepsBox)
@@ -207,7 +207,7 @@ class ActionEditActivity : Activity() {
                 val paramText = when {
                     step.code == "insert" ->
                         if (step.param.length > 20) step.param.take(20) + "…" else step.param
-                    step.param.isNotEmpty() -> "${step.param} words"
+                    step.param.isNotEmpty() -> "${step.param} palabras"
                     else -> ""
                 }
                 if (paramText.isNotEmpty()) {
@@ -223,13 +223,13 @@ class ActionEditActivity : Activity() {
                 if (def != null && def.paramKind > 0) {
                     rowLay.setOnClickListener { editStep(i, def) }
                 }
-                stepButton(rowLay, "↑", "Move up", enabled = i > 0) {
+                stepButton(rowLay, "↑", "Subir", enabled = i > 0) {
                     steps[i] = steps[i - 1]; steps[i - 1] = step; renderSteps()
                 }
-                stepButton(rowLay, "↓", "Move down", enabled = i < steps.size - 1) {
+                stepButton(rowLay, "↓", "Bajar", enabled = i < steps.size - 1) {
                     steps[i] = steps[i + 1]; steps[i + 1] = step; renderSteps()
                 }
-                stepButton(rowLay, "✕", "Remove step", enabled = true, danger = true) {
+                stepButton(rowLay, "✕", "Quitar paso", enabled = true, danger = true) {
                     steps.removeAt(i); renderSteps()
                 }
             }
@@ -239,7 +239,7 @@ class ActionEditActivity : Activity() {
                 summaryLine.visibility = View.GONE
             } else {
                 summaryLine.visibility = View.VISIBLE
-                summaryLine.text = "${steps.size} steps · first: ${Actions.describe(steps.first())}"
+                summaryLine.text = "${steps.size} pasos · primero: ${Actions.describe(steps.first())}"
             }
         }
     }
@@ -271,16 +271,16 @@ class ActionEditActivity : Activity() {
     private fun onPickStep(def: StepDef) {
         when (def.paramKind) {
             1 -> Ui.input(
-                this, def.label, "How many words?", "3",
-                numberOnly = true, okLabel = "Add"
+                this, def.label, "¿Cuántas palabras?", "3",
+                numberOnly = true, okLabel = "Añadir"
             ) { v ->
                 val n = v.toIntOrNull()?.coerceIn(1, 99) ?: 3
                 steps.add(AStep(def.code, n.toString()))
                 renderSteps()
             }
             2 -> Ui.input(
-                this, def.label, "The text to insert. Variables like {date} work here too.", "",
-                okLabel = "Add"
+                this, def.label, "El texto a insertar. Las variables como {date} también funcionan aquí.", "",
+                okLabel = "Añadir"
             ) { v ->
                 if (v.isNotEmpty()) { steps.add(AStep(def.code, v)); renderSteps() }
             }
@@ -292,16 +292,16 @@ class ActionEditActivity : Activity() {
         val step = steps[index]
         when (def.paramKind) {
             1 -> Ui.input(
-                this, def.label, "How many words?", step.param.ifEmpty { "3" },
-                numberOnly = true, okLabel = "Save"
+                this, def.label, "¿Cuántas palabras?", step.param.ifEmpty { "3" },
+                numberOnly = true, okLabel = "Guardar"
             ) { v ->
                 val n = v.toIntOrNull()?.coerceIn(1, 99) ?: 3
                 steps[index] = AStep(def.code, n.toString())
                 renderSteps()
             }
             2 -> Ui.input(
-                this, def.label, "The text to insert. Variables like {date} work here too.", step.param,
-                okLabel = "Save"
+                this, def.label, "El texto a insertar. Las variables como {date} también funcionan aquí.", step.param,
+                okLabel = "Guardar"
             ) { v ->
                 if (v.isNotEmpty()) { steps[index] = AStep(def.code, v); renderSteps() }
             }
@@ -321,16 +321,16 @@ class ActionEditActivity : Activity() {
             return
         }
         if (shortcut.length < Prefs(this).minCommandLength) {
-            showError("Commands need at least ${Prefs(this).minCommandLength} characters. That length is a Settings choice.")
+            showError("Los comandos necesitan al menos ${Prefs(this).minCommandLength} caracteres. Ese largo es una decisión de Ajustes.")
             return
         }
         if (steps.isEmpty()) {
-            showError("Add at least one step.")
+            showError("Añade al menos un paso.")
             return
         }
         val clash = db.findByShortcut(shortcut)
         if (clash != null && clash.id != editingId) {
-            showError("“$shortcut” already exists. Edit that one instead.")
+            showError("«$shortcut» ya existe. Edita ese.")
             return
         }
         errorLine.visibility = View.GONE
@@ -346,7 +346,7 @@ class ActionEditActivity : Activity() {
         if (existing == null && p.category.isEmpty()) p.category = "Actions"
         p.pinned = if (pinned) 1 else 0
         db.save(p)
-        Toast.makeText(this, "Saved “$shortcut”.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Guardado «$shortcut».", Toast.LENGTH_SHORT).show()
         finish()
     }
 }

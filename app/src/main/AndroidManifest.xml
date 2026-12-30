@@ -70,7 +70,7 @@
         <activity
             android:name=".ProcessTextActivity"
             android:exported="true"
-            android:label="Search Lemma">
+            android:label="Buscar en Lemma">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />

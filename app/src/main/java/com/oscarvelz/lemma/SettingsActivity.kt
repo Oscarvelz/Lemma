@@ -22,12 +22,12 @@ class SettingsActivity : Activity() {
         prefs = Prefs(this)
         db = LemmaDb(this)
         val root = Ui.root(this)
-        Ui.title(root, "Settings")
-        Ui.subtitle(root, "How expansion behaves everywhere. Each phrase can override these for itself.")
+        Ui.title(root, "Ajustes")
+        Ui.subtitle(root, "Cómo se expande en todas partes. Cada frase puede cambiar esto solo para ella.")
 
         val app = Ui.card(root)
-        Ui.sectionLabel(app, "Appearance")
-        Ui.explain(app, "One geometry, three dresses. The theme reaches every surface, the floating panels included.")
+        Ui.sectionLabel(app, "Apariencia")
+        Ui.explain(app, "Una geometría, tres vestidos. El tema llega a todas las superficies, paneles flotantes incluidos.")
         for (t in Themes.ALL) {
             val active = t.id == prefs.themeId
             val host = Ui.rowCard(app)
@@ -72,7 +72,7 @@ class SettingsActivity : Activity() {
                 val check = android.widget.ImageView(this)
                 try { check.setImageResource(R.drawable.ic_check) } catch (_: Exception) {}
                 check.setColorFilter(Ui.GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
-                check.contentDescription = "In use"
+                check.contentDescription = "En uso"
                 host.addView(check, LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20)))
             }
             Ui.pressable(host)
@@ -82,111 +82,111 @@ class SettingsActivity : Activity() {
         }
 
         val beh = Ui.card(root)
-        Ui.sectionLabel(beh, "Expansion")
-        Ui.switchRow(beh, "Expand with space or punctuation", prefs.expandOnTrigger) { prefs.expandOnTrigger = it }
-        Ui.switchRow(beh, "Append a space after the phrase", prefs.appendSpace) { prefs.appendSpace = it }
-        Ui.switchRow(beh, "Smart case (ty / Ty / TY)", prefs.smartCase) { prefs.smartCase = it }
-        Ui.switchRow(beh, "Expand instantly, no trigger", prefs.instantDefault) { prefs.instantDefault = it }
-        Ui.switchRow(beh, "Expand inside words", prefs.withinWords) { prefs.withinWords = it }
-        Ui.switchRow(beh, "Backspace right after undoes", prefs.undoOnBackspace) { prefs.undoOnBackspace = it }
-        Ui.navRow(beh, "Shortest command: ${prefs.minCommandLength} ${if (prefs.minCommandLength == 1) "character" else "characters"}") {
+        Ui.sectionLabel(beh, "Expansión")
+        Ui.switchRow(beh, "Expandir con espacio o puntuación", prefs.expandOnTrigger) { prefs.expandOnTrigger = it }
+        Ui.switchRow(beh, "Añadir un espacio tras la frase", prefs.appendSpace) { prefs.appendSpace = it }
+        Ui.switchRow(beh, "Mayúsculas inteligentes (ty / Ty / TY)", prefs.smartCase) { prefs.smartCase = it }
+        Ui.switchRow(beh, "Expandir al instante, sin disparador", prefs.instantDefault) { prefs.instantDefault = it }
+        Ui.switchRow(beh, "Expandir dentro de las palabras", prefs.withinWords) { prefs.withinWords = it }
+        Ui.switchRow(beh, "Borrar justo después deshace", prefs.undoOnBackspace) { prefs.undoOnBackspace = it }
+        Ui.navRow(beh, "Comando más corto: ${prefs.minCommandLength} ${if (prefs.minCommandLength == 1) "carácter" else "caracteres"}") {
             Ui.choose(
-                this, "Shortest command",
-                listOf("1 character", "2 characters"),
+                this, "Comando más corto",
+                listOf("1 carácter", "2 caracteres"),
                 selectedIndex = prefs.minCommandLength - 1
             ) { which ->
                 prefs.minCommandLength = which + 1
                 recreate()
             }
         }
-        Ui.explain(beh, "Shorter commands do not appear or expand while you type, and cannot be created.")
+        Ui.explain(beh, "Los comandos más cortos no aparecen ni se expanden al escribir, y no se pueden crear.")
         Ui.explain(
             beh,
-            "Instant and the trigger can both be on: an instant phrase fires as it is typed; the trigger governs the rest."
+            "El instante y el disparador pueden estar encendidos a la vez: una frase instantánea se dispara al escribirla; el disparador manda en las demás."
         )
 
         val prev = Ui.card(root)
-        Ui.sectionLabel(prev, "Preview and suggestions")
-        Ui.switchRow(prev, "Show the phrase preview while typing", prefs.previewEnabled) { prefs.previewEnabled = it }
-        Ui.explain(prev, "The undo offer after an insertion rides in the preview, so this switch governs it too.")
+        Ui.sectionLabel(prev, "Vista previa y sugerencias")
+        Ui.switchRow(prev, "Mostrar la vista previa de la frase al escribir", prefs.previewEnabled) { prefs.previewEnabled = it }
+        Ui.explain(prev, "La oferta de deshacer tras una inserción viaja en la vista previa; este interruptor también la manda.")
         sliderRow(
-            prev, "Preview stays for", "${prefs.previewSeconds} seconds",
+            prev, "La vista previa dura", "${prefs.previewSeconds} segundos",
             min = 2, max = 12, value = prefs.previewSeconds,
-            format = { "$it seconds" }
+            format = { "$it segundos" }
         ) { prefs.previewSeconds = it }
-        Ui.switchRow(prev, "Suggest near shortcuts", prefs.suggestionsEnabled) { prefs.suggestionsEnabled = it }
+        Ui.switchRow(prev, "Sugerir atajos parecidos", prefs.suggestionsEnabled) { prefs.suggestionsEnabled = it }
 
         val panels = Ui.card(root)
-        Ui.sectionLabel(panels, "Panels")
-        Ui.explain(panels, "Panels float clear of the field, at the top or the centre. This opacity governs them all.")
+        Ui.sectionLabel(panels, "Paneles")
+        Ui.explain(panels, "Los paneles flotan lejos del campo, arriba o al centro. Esta opacidad los manda a todos.")
         sliderRow(
-            panels, "Opacity", "${prefs.overlayOpacity}%",
+            panels, "Opacidad", "${prefs.overlayOpacity}%",
             min = 50, max = 100, value = prefs.overlayOpacity,
             format = { "$it%" }
         ) { prefs.overlayOpacity = it }
 
         val sec = Ui.card(root)
-        Ui.sectionLabel(sec, "Safety")
-        Ui.explain(sec, "Off is the safe choice: shortcuts never expand where a password is being typed.")
-        Ui.switchRow(sec, "Work in password fields", prefs.workInPasswords) { prefs.workInPasswords = it }
+        Ui.sectionLabel(sec, "Seguridad")
+        Ui.explain(sec, "Apagado es lo seguro: los atajos nunca se expanden donde se escribe una contraseña.")
+        Ui.switchRow(sec, "Trabajar en campos de contraseña", prefs.workInPasswords) { prefs.workInPasswords = it }
 
         val apps = Ui.card(root)
-        Ui.sectionLabel(apps, "Where Lemma works")
+        Ui.sectionLabel(apps, "Dónde trabaja Lemma")
         whereLine = Ui.text(apps, "", 14f, Ui.MUTED)
         // The same glue as the explanations: this line describes the
         // door under it and carried no air of its own.
         (whereLine?.layoutParams as? LinearLayout.LayoutParams)?.let { it.bottomMargin = Ui.dp(this, 10) }
-        Ui.navRow(apps, "Choose the apps") { startActivity(Intent(this, AppFilterActivity::class.java)) }
+        Ui.navRow(apps, "Elegir las apps") { startActivity(Intent(this, AppFilterActivity::class.java)) }
 
         val library = Ui.card(root)
-        Ui.sectionLabel(library, "Library")
-        Ui.valueRow(library, "Shortcuts saved", db.count().toString())
-        Ui.valueRow(library, "Saved clipboard copies", prefs.clipHistory().size.toString())
-        Ui.navRow(library, "Sort the library automatically") {
+        Ui.sectionLabel(library, "Biblioteca")
+        Ui.valueRow(library, "Atajos guardados", db.count().toString())
+        Ui.valueRow(library, "Copias guardadas del portapapeles", prefs.clipHistory().size.toString())
+        Ui.navRow(library, "Ordenar la biblioteca automáticamente") {
             val unsorted = db.allPhrases().count { it.category.isEmpty() }
             if (unsorted == 0) {
-                Ui.inform(this, "Sort the library", "Everything already has a category.")
+                Ui.inform(this, "Ordenar la biblioteca", "Todo ya tiene categoría.")
             } else {
                 val (sorted, left) = AutoSort.sortLibrary(prefs, db)
                 Ui.inform(
-                    this, "Sort the library",
-                    "Sorted $sorted of $unsorted." +
-                        (if (left > 0) " $left had no clear category and were left as they are." else "") +
-                        " The sorter learned from the categories already in the book, and it learns from every category you set by hand."
+                    this, "Ordenar la biblioteca",
+                    "Ordenados $sorted de $unsorted." +
+                        (if (left > 0) " $left no tenían categoría clara y se quedaron como estaban." else "") +
+                        " El ordenador aprendió de las categorías que ya están en el libro, y aprende de cada categoría que pongas a mano."
                 )
                 recreate()
             }
         }
-        Ui.navRow(library, "Clear the saved clipboard copies") {
+        Ui.navRow(library, "Borrar las copias guardadas del portapapeles") {
             prefs.clearClips()
             recreate()
         }
         val danger = Ui.card(root, gapBefore = 12)
-        Ui.sectionLabel(danger, "Danger", Ui.RED_SOFT)
-        Ui.explain(danger, "Remove every phrase, list, action and image. The settings stay. There is no undo.")
-        Ui.dangerButton(danger, "Remove all of them") {
+        Ui.sectionLabel(danger, "Peligro", Ui.RED_SOFT)
+        Ui.explain(danger, "Elimina cada frase, lista, acción e imagen. Los ajustes se quedan. No hay deshacer.")
+        Ui.dangerButton(danger, "Eliminar todo") {
             val n = db.count()
             Ui.confirm(
-                this, "Remove all $n shortcuts?",
-                "Phrases, lists, actions and images, all of them. This cannot be undone.",
-                confirmLabel = "Remove all", danger = true
+                this, "¿Eliminar los $n atajos?",
+                "Frases, listas, acciones e imágenes, todas. Esto no se puede deshacer.",
+                confirmLabel = "Eliminar todo", danger = true
             ) {
                 for (p in db.allPhrases()) if (p.kind == 3) Images.delete(this, p.phrase)
                 db.deleteAll()
-                Toast.makeText(this, "The library is empty.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "La biblioteca está vacía.", Toast.LENGTH_SHORT).show()
                 recreate()
             }
         }
 
         val about = Ui.card(root)
-        Ui.sectionLabel(about, "About")
+        Ui.sectionLabel(about, "Acerca de")
         val version = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         } catch (_: Exception) { "" }
         Ui.text(about, "Lemma $version", 15f, Ui.TEXT, bold = true)
         Ui.explain(
             about,
-            "Text expansion that stays on your phone. No account, no Internet, no ads: the app does not even hold the Internet permission.",
+            "Expansión de texto que se queda en tu teléfono. Sin cuenta, sin Internet, sin anuncios: la app ni siquiera tiene el permiso de Internet.",
             airAbove = 4
         )
     }
@@ -197,9 +197,9 @@ class SettingsActivity : Activity() {
         // This line describes a choice made on another screen; it is drawn
         // on resume, so it can never describe the previous mode.
         whereLine?.text = if (prefs.filterMode == 0) {
-            "Everywhere except the apps you exclude."
+            "En todas partes, menos en las apps que excluyas."
         } else {
-            "Only in the apps you choose."
+            "Solo en las apps que elijas."
         }
     }
 

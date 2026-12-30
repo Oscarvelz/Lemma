@@ -35,7 +35,7 @@ data class ThemeDef(
 
 object Themes {
     val OBSIDIAN = ThemeDef(
-        0, "Obsidian Gold",
+        0, "Oro obsidiana",
         bg = Color.rgb(12, 12, 15), card = Color.rgb(27, 26, 33),
         sunken = Color.rgb(18, 17, 23), stroke = Color.rgb(54, 51, 62),
         accent = Color.rgb(216, 164, 65), accentHi = Color.rgb(231, 193, 105),
@@ -46,7 +46,7 @@ object Themes {
         success = Color.rgb(120, 199, 132)
     )
     val NAVY = ThemeDef(
-        1, "Midnight Navy",
+        1, "Azul medianoche",
         bg = Color.rgb(11, 21, 48), card = Color.rgb(27, 42, 82),
         sunken = Color.rgb(18, 32, 63), stroke = Color.rgb(46, 68, 118),
         accent = Color.rgb(124, 155, 245), accentHi = Color.rgb(147, 175, 247),
@@ -57,7 +57,7 @@ object Themes {
         success = Color.rgb(94, 201, 139)
     )
     val IVORY = ThemeDef(
-        2, "Ivory Bronze",
+        2, "Bronce marfil",
         bg = Color.rgb(244, 240, 230), card = Color.rgb(252, 250, 244),
         sunken = Color.rgb(236, 230, 214), stroke = Color.rgb(213, 204, 180),
         accent = Color.rgb(150, 105, 15), accentHi = Color.rgb(172, 122, 23),
@@ -492,13 +492,13 @@ object Ui {
         val row = navRow(parent, "") { }
         val labelTv = row.getChildAt(0) as TextView
         fun paint() {
-            labelTv.text = if (current.isEmpty()) "Category: none" else "Category: $current"
+            labelTv.text = if (current.isEmpty()) "Categoría: ninguna" else "Categoría: $current"
         }
         paint()
         row.setOnClickListener {
             val cats = db.categories()
             val items = ArrayList<String>()
-            items.add("No category")
+            items.add("Sin categoría")
             items.addAll(cats)
             val found = cats.indexOf(current)
             val sel = if (current.isEmpty() || found < 0) 0 else found + 1
@@ -506,12 +506,12 @@ object Ui {
             // (Oscar's order, 2026-12-22), not the last row of the
             // list where it waited under fifteen categories.
             choose(
-                activity, "Category", items, sel,
+                activity, "Categoría", items, sel,
                 headerActionIcon = R.drawable.ic_plus,
                 onHeaderAction = {
                     input(
-                        activity, "New category", "Name the category for this shortcut.",
-                        if (found < 0) current else "", false, "Use it"
+                        activity, "Categoría nueva", "Ponle nombre a la categoría de este atajo.",
+                        if (found < 0) current else "", false, "Usarla"
                     ) { name ->
                         current = name.trim()
                         paint(); onPick(current)
@@ -677,7 +677,7 @@ object Ui {
             val addBtn = android.widget.ImageView(activity)
             try { addBtn.setImageResource(headerActionIcon) } catch (_: Exception) {}
             addBtn.setColorFilter(GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
-            addBtn.contentDescription = "Add"
+            addBtn.contentDescription = "Añadir"
             addBtn.setPadding(dp(activity, 8), dp(activity, 8), dp(activity, 8), dp(activity, 8))
             addBtn.background = box(activity, GOLD_TINT, 10, borderOf(GOLD))
             val alp = LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36))
@@ -774,7 +774,7 @@ object Ui {
     ) {
         val (dlg, lay) = dialogShell(activity, title, body)
         val rowLay = dialogButtonRow(activity, lay)
-        addDialogButton(activity, rowLay, dialogButton(activity, "Cancel", 0) { dlg.dismiss() }, first = true)
+        addDialogButton(activity, rowLay, dialogButton(activity, "Cancelar", 0) { dlg.dismiss() }, first = true)
         addDialogButton(activity, rowLay, dialogButton(activity, confirmLabel, if (danger) 2 else 1) {
             dlg.dismiss(); onConfirm()
         }, first = false)
@@ -844,14 +844,14 @@ object Ui {
             host.setOnClickListener { dlg.dismiss(); onPick(i) }
         }
         val rowLay = dialogButtonRow(activity, lay)
-        addDialogButton(activity, rowLay, dialogButton(activity, "Cancel", 0) { dlg.dismiss() }, first = true)
+        addDialogButton(activity, rowLay, dialogButton(activity, "Cancelar", 0) { dlg.dismiss() }, first = true)
         dlg.show()
     }
 
     /** A short text answer: a number, or a line of text, in a house field. */
     fun input(
         activity: Activity, title: String, message: String?, initial: String,
-        numberOnly: Boolean = false, okLabel: String = "Add",
+        numberOnly: Boolean = false, okLabel: String = "Añadir",
         onOk: (String) -> Unit
     ) {
         val (dlg, lay) = dialogShell(activity, title, message)
@@ -860,7 +860,7 @@ object Ui {
         field.setSelection(initial.length)
         if (numberOnly) field.inputType = android.text.InputType.TYPE_CLASS_NUMBER
         val rowLay = dialogButtonRow(activity, lay)
-        addDialogButton(activity, rowLay, dialogButton(activity, "Cancel", 0) { dlg.dismiss() }, first = true)
+        addDialogButton(activity, rowLay, dialogButton(activity, "Cancelar", 0) { dlg.dismiss() }, first = true)
         addDialogButton(activity, rowLay, dialogButton(activity, okLabel, 1) {
             val v = field.text.toString()
             dlg.dismiss(); onOk(v)
@@ -888,7 +888,7 @@ object Ui {
     fun inform(activity: Activity, title: String, body: String) {
         val (dlg, lay) = dialogShell(activity, title, body)
         val rowLay = dialogButtonRow(activity, lay)
-        addDialogButton(activity, rowLay, dialogButton(activity, "OK", 1) { dlg.dismiss() }, first = true)
+        addDialogButton(activity, rowLay, dialogButton(activity, "Aceptar", 1) { dlg.dismiss() }, first = true)
         dlg.show()
     }
 }

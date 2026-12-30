@@ -42,11 +42,11 @@ class ProcessTextActivity : Activity() {
         }
 
         val root = Ui.root(this)
-        Ui.title(root, "Search Lemma")
+        Ui.title(root, "Buscar en Lemma")
         Ui.subtitle(
             root,
-            if (selected.isEmpty()) "Pick a phrase."
-            else "No shortcut matches “$selected”. Pick a phrase to insert."
+            if (selected.isEmpty()) "Elige una frase."
+            else "Ningún atajo coincide con «$selected». Elige una frase para insertarla."
         )
         val card = Ui.card(root)
         if (readOnly) {
@@ -54,7 +54,7 @@ class ProcessTextActivity : Activity() {
             // delivered, and the screen says so before offering anything.
             Ui.text(
                 card,
-                "This app only lets Lemma read the selection. Nothing can be replaced here.",
+                "Esta app solo deja que Lemma lea la selección. Aquí no se puede reemplazar nada.",
                 13f, Ui.MUTED
             )
         }
@@ -62,7 +62,7 @@ class ProcessTextActivity : Activity() {
         box.orientation = LinearLayout.VERTICAL
         card.addView(box)
         renderPhrases()
-        Ui.navRow(card, "Cancel") { finish() }
+        Ui.navRow(card, "Cancelar") { finish() }
     }
 
     @Deprecated("Deprecated in the framework; the house routes it by hand")
@@ -100,9 +100,9 @@ class ProcessTextActivity : Activity() {
             sc.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             head.addView(sc)
             val tag = when (p.kind) {
-                1 -> "list · ${counts[p.id] ?: 0}"
-                2 -> "action · ${Actions.decode(p.phrase).size} steps"
-                3 -> "image"
+                1 -> "lista · ${counts[p.id] ?: 0}"
+                2 -> "acción · ${Actions.decode(p.phrase).size} pasos"
+                3 -> "imagen"
                 else -> ""
             }
             if (tag.isNotEmpty()) {
@@ -132,22 +132,22 @@ class ProcessTextActivity : Activity() {
                         renderItems(p)
                     }
                 }
-                2 -> Ui.text(c, "Actions run while typing, not from here.", 13f, Ui.MUTED)
-                3 -> Ui.text(c, "Images are pasted while typing, not from here.", 13f, Ui.MUTED)
+                2 -> Ui.text(c, "Las acciones se ejecutan al escribir, no desde aquí.", 13f, Ui.MUTED)
+                3 -> Ui.text(c, "Las imágenes se pegan al escribir, no desde aquí.", 13f, Ui.MUTED)
             }
         }
-        if (list.isEmpty()) Ui.text(box, "No phrases yet. Create them in the Lemma app.", 14f, Ui.MUTED)
+        if (list.isEmpty()) Ui.text(box, "Aún no hay frases. Créalas en la app de Lemma.", 14f, Ui.MUTED)
     }
 
     private fun renderItems(p: Phrase) {
         box.removeAllViews()
-        Ui.navRow(box, "‹  All phrases") {
+        Ui.navRow(box, "‹  Todas las frases") {
             openList = null
             renderPhrases()
         }
         val items = db.listItems(p.id)
         if (items.isEmpty()) {
-            Ui.text(box, "This list is empty.", 14f, Ui.MUTED)
+            Ui.text(box, "Esta lista está vacía.", 14f, Ui.MUTED)
             return
         }
         for (item in items) {

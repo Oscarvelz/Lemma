@@ -77,8 +77,8 @@ class CompanionService : Service() {
     private fun buildNotification(): Notification {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel(CHANNEL, "Lemma companion", NotificationManager.IMPORTANCE_LOW)
-            ch.description = "Keeps the expansion engine alive"
+            val ch = NotificationChannel(CHANNEL, "Compañero de Lemma", NotificationManager.IMPORTANCE_LOW)
+            ch.description = "Mantiene vivo el motor de expansión"
             nm.createNotificationChannel(ch)
         }
         val openApp = PendingIntent.getActivity(
@@ -99,22 +99,22 @@ class CompanionService : Service() {
             .setSmallIcon(R.drawable.ic_tile)
             .setContentTitle(
                 when {
-                    paused -> "Lemma is paused"
-                    on -> "Lemma is on"
-                    else -> "Lemma is off"
+                    paused -> "Lemma está en pausa"
+                    on -> "Lemma está activo"
+                    else -> "Lemma está apagado"
                 }
             )
             .setContentText(
                 when {
-                    paused -> "Turn it on from Lemma's doors, in the top right corner."
-                    on -> "Type a shortcut and it expands."
-                    else -> "The engine is off. Tap to repair."
+                    paused -> "Enciéndelo desde las puertas de Lemma, en la esquina superior derecha."
+                    on -> "Escribe un atajo y se expande."
+                    else -> "El motor está apagado. Toca para reparar."
                 }
             )
             .setContentIntent(openApp)
             .setOngoing(true)
-            .addAction(0, "Assistant", assistant)
-            .addAction(0, "Survival", survival)
+            .addAction(0, "Asistente", assistant)
+            .addAction(0, "Supervivencia", survival)
             .build()
     }
 

@@ -20,6 +20,11 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.39: Lemma ahora está en español: cada pantalla, botón y
+  aviso se lee en español. Y las mayúsculas con sentido ya no
+  reformatean tu frase: si el teclado le pone mayúscula a tu
+  atajo, solo sube la primera letra y el resto sale tal como
+  lo guardaste.
 - 1.9.38: the dialogs take their focus and their keyboard by
   name (Oscar's report, 2026-12-24, over his photo of the New
   list editor: choosing in the Type box gave him a battle, and

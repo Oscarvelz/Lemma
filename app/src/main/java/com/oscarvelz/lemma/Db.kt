@@ -53,8 +53,8 @@ class LemmaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "lemma.db
         // Neutral placeholders: a fresh install must never open holding a
         // real person's name as a "sample".
         insertSeed(db, "ty", "thank you", "")
-        insertSeed(db, "sig", "Your Name\nYour role", "Example signature. Edit it with your own name.")
-        insertSeed(db, "gm", "Good morning. How are you today?", "")
+        insertSeed(db, "sig", "Tu nombre\nTu puesto", "Firma de ejemplo. Edítala con tu nombre.")
+        insertSeed(db, "gm", "Buenos días. ¿Cómo estás hoy?", "")
     }
 
     private fun insertSeed(db: SQLiteDatabase, shortcut: String, phrase: String, note: String) {

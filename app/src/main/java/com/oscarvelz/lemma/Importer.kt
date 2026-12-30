@@ -14,7 +14,7 @@ object ShortcutRule {
         sc.isNotEmpty() && sc.all { it.isLetterOrDigit() || it == '_' }
 
     const val MESSAGE =
-        "A shortcut can use letters, numbers and _ only. Anything else can never be matched while typing."
+        "Un atajo solo puede usar letras, números y _. Cualquier otra cosa nunca podrá emparejarse al escribir."
 }
 
 /**
@@ -31,7 +31,7 @@ object ShortcutRule {
 object Importer {
 
     private const val REFUSAL =
-        "That file is not a Lemma backup, a Texpand backup, or a CSV of shortcuts and phrases. Nothing was imported."
+        "Ese archivo no es un respaldo de Lemma, ni de Texpand, ni un CSV de atajos y frases. No se importó nada."
 
     fun import(ctx: Context, db: LemmaDb, bytes: ByteArray): String {
         if (bytes.size >= 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
@@ -84,7 +84,7 @@ object Importer {
                 db.save(existing)
                 updated++
             }
-            return report("Categories applied.", 0, updated, skipped)
+            return report("Categorías aplicadas.", 0, updated, skipped)
         }
         var added = 0; var updated = 0; var skipped = 0
         for (i in 0 until arr.length()) {
@@ -132,7 +132,7 @@ object Importer {
             db.saveWithItems(p, items)
             if (existing == null) added++ else updated++
         }
-        return report("Lemma backup imported.", added, updated, skipped)
+        return report("Respaldo de Lemma importado.", added, updated, skipped)
     }
 
     // ------------------------------------------------------------------ CSV
@@ -164,9 +164,9 @@ object Importer {
         }
         if (validRows == 0) return REFUSAL
         val extra = ArrayList<String>()
-        if (conflicts > 0) extra.add("$conflicts skipped: the name already belongs to a list, an action or an image.")
-        if (skipped > 0) extra.add("$skipped skipped: shortcuts Lemma cannot match.")
-        return report("CSV imported.", added, updated, 0, extra)
+        if (conflicts > 0) extra.add("$conflicts omitidos: el nombre ya pertenece a una lista, una acción o una imagen.")
+        if (skipped > 0) extra.add("$skipped omitidos: atajos que Lemma no puede emparejar.")
+        return report("CSV importado.", added, updated, 0, extra)
     }
 
     /** A whole-document CSV reader: quotes protect commas and line breaks. */
@@ -239,7 +239,7 @@ object Importer {
                 total += data.size
                 if (total > 64L * 1024 * 1024) {
                     try { zip.close() } catch (_: Exception) {}
-                    return "That backup is too large to be a phrase backup. Nothing was imported."
+                    return "Ese respaldo es demasiado grande para ser un respaldo de frases. No se importó nada."
                 }
                 if (e.name.startsWith("images/")) {
                     images[e.name.substringAfterLast('/')] = data
@@ -299,14 +299,14 @@ object Importer {
             if (existing != null) updated++
         }
         val lines = ArrayList<String>()
-        lines.add("Texpand backup imported.")
-        if (phrases > 0) lines.add("Phrases: $phrases.")
-        if (lists > 0) lines.add("Lists: $lists.")
-        if (actions > 0) lines.add("Actions: $actions.")
-        if (imageCount > 0) lines.add("Images: $imageCount.")
-        if (updated > 0) lines.add("Already here and updated: $updated.")
-        if (skipped > 0) lines.add("Skipped: $skipped (shortcuts Lemma cannot match, or records it could not read).")
-        if (skippedSteps > 0) lines.add("Action steps with no Lemma equivalent, skipped: $skippedSteps.")
+        lines.add("Respaldo de Texpand importado.")
+        if (phrases > 0) lines.add("Frases: $phrases.")
+        if (lists > 0) lines.add("Listas: $lists.")
+        if (actions > 0) lines.add("Acciones: $actions.")
+        if (imageCount > 0) lines.add("Imágenes: $imageCount.")
+        if (updated > 0) lines.add("Ya estaban y se actualizaron: $updated.")
+        if (skipped > 0) lines.add("Omitidos: $skipped (atajos que Lemma no puede emparejar, o registros que no pudo leer).")
+        if (skippedSteps > 0) lines.add("Pasos de acción sin equivalente en Lemma, omitidos: $skippedSteps.")
         if (phrases + lists + actions + imageCount == 0) return REFUSAL
         return lines.joinToString("\n")
     }
@@ -353,8 +353,8 @@ object Importer {
     ): String {
         val lines = ArrayList<String>()
         lines.add(head)
-        lines.add("New: $added. Updated: $updated.")
-        if (skipped > 0) lines.add("Skipped: $skipped.")
+        lines.add("Nuevos: $added. Actualizados: $updated.")
+        if (skipped > 0) lines.add("Omitidos: $skipped.")
         lines.addAll(extra)
         return lines.joinToString("\n")
     }

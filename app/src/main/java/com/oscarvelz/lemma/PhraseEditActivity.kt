@@ -131,8 +131,8 @@ class PhraseEditActivity : Activity() {
         tv.letterSpacing = 0.12f
         tv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         rowLay.addView(tv)
-        val undoBtn = arrowButton(R.drawable.ic_undo, "Undo") { activeHistory?.undo() }
-        val redoBtn = arrowButton(R.drawable.ic_redo, "Redo") { activeHistory?.redo() }
+        val undoBtn = arrowButton(R.drawable.ic_undo, "Deshacer") { activeHistory?.undo() }
+        val redoBtn = arrowButton(R.drawable.ic_redo, "Rehacer") { activeHistory?.redo() }
         undoButtons.add(undoBtn)
         redoButtons.add(redoBtn)
         rowLay.addView(undoBtn)
@@ -193,12 +193,12 @@ class PhraseEditActivity : Activity() {
     private lateinit var overridesSummaryTv: TextView
 
     private val overrideLabels = listOf(
-        "trigger" to "Expand with space or punctuation",
-        "space" to "Append a space after the phrase",
-        "smart" to "Smart case (ty / Ty / TY)",
-        "instant" to "Expand instantly, no trigger",
-        "within" to "Expand inside words",
-        "undo" to "Backspace right after undoes"
+        "trigger" to "Expandir con espacio o puntuación",
+        "space" to "Añadir un espacio tras la frase",
+        "smart" to "Mayúsculas inteligentes (ty / Ty / TY)",
+        "instant" to "Expandir al instante, sin disparador",
+        "within" to "Expandir dentro de las palabras",
+        "undo" to "Borrar justo después deshace"
     )
 
     /** The live global each override follows, for the row to say which. */
@@ -236,33 +236,33 @@ class PhraseEditActivity : Activity() {
     private fun buildUi() {
         val screen = Ui.pinnedScreen(this)
         val root = screen.column
-        titleView = Ui.title(root, if (editingId == 0L) "New phrase" else "Edit phrase")
-        Ui.subtitle(root, "The shortcut is the small word. The phrase is what Lemma writes.")
+        titleView = Ui.title(root, if (editingId == 0L) "Frase nueva" else "Editar frase")
+        Ui.subtitle(root, "El atajo es la palabra pequeña. La frase es lo que Lemma escribe.")
 
         val main = Ui.card(root)
-        mainLabel = Ui.sectionLabel(main, "The phrase")
-        shortcutField = Ui.field(main, "Shortcut, e.g. ty")
+        mainLabel = Ui.sectionLabel(main, "La frase")
+        shortcutField = Ui.field(main, "Atajo, por ejemplo ty")
         // Type: a house row that opens a house choice, not a stock spinner.
         val kindRow = Ui.rowCard(main)
         kindRow.orientation = LinearLayout.HORIZONTAL
         kindRow.gravity = android.view.Gravity.CENTER_VERTICAL
         kindRow.minimumHeight = Ui.dp(this, 52)
         val kindLabel = TextView(this)
-        kindLabel.text = "Type"
+        kindLabel.text = "Tipo"
         kindLabel.textSize = 15f
         kindLabel.setTextColor(Ui.TEXT)
         kindLabel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         kindRow.addView(kindLabel)
         kindValue = TextView(this)
-        kindValue.text = "Phrase"
+        kindValue.text = "Frase"
         kindValue.textSize = 15f
         kindValue.setTextColor(Ui.GOLD)
         kindRow.addView(kindValue)
         Ui.pressable(kindRow)
         kindRow.setOnClickListener {
-            Ui.choose(this, "Type", listOf("Phrase", "List of phrases"), selectedIndex = kindPos) { which ->
+            Ui.choose(this, "Tipo", listOf("Frase", "Lista de frases"), selectedIndex = kindPos) { which ->
                 kindPos = which
-                kindValue.text = if (which == 0) "Phrase" else "List of phrases"
+                kindValue.text = if (which == 0) "Frase" else "Lista de frases"
                 applyKindVisibility(which)
             }
         }
@@ -271,34 +271,34 @@ class PhraseEditActivity : Activity() {
         // abandonment. Leaving with typed work asks first, and the editor
         // stays underneath: back returns here, draft intact.
         if (editingId == 0L) {
-            Ui.navRow(main, "Switch to an action instead") {
+            Ui.navRow(main, "Cambiar a una acción") {
                 val dirty = phraseField.text.toString().isNotBlank() ||
                     itemsField.text.toString().isNotBlank()
                 if (dirty) {
                     Ui.confirm(
-                        this, "Leave this phrase unsaved?",
-                        "The text you typed stays here, unsaved, and the action opens with the same shortcut.",
-                        confirmLabel = "Open the action"
+                        this, "¿Dejar esta frase sin guardar?",
+                        "El texto que escribiste se queda aquí, sin guardar, y la acción se abre con el mismo atajo.",
+                        confirmLabel = "Abrir la acción"
                     ) { openActionEditor() }
                 } else {
                     openActionEditor()
                 }
             }
         }
-        noteField = Ui.field(main, "Note (optional)")
+        noteField = Ui.field(main, "Nota (opcional)")
         categorySetter = Ui.categoryRow(this, main, db, "") { category = it }
-        pinnedSwitch = Ui.switchRow(main, "Pin to the top of every list", false) { pinned = it }
+        pinnedSwitch = Ui.switchRow(main, "Fijar al principio de cada lista", false) { pinned = it }
         errorLine = Ui.text(main, "", 13f, Ui.RED_SOFT)
         errorLine.visibility = View.GONE
 
         phraseCard = Ui.card(root)
-        headerWithArrows(phraseCard, "Phrase text")
-        phraseField = Ui.field(phraseCard, "Phrase — the full text", multi = true)
+        headerWithArrows(phraseCard, "Texto de la frase")
+        phraseField = Ui.field(phraseCard, "Frase: el texto completo", multi = true)
 
         itemsCard = Ui.card(root)
-        headerWithArrows(itemsCard, "List items")
-        Ui.text(itemsCard, "One per line. Tapping the shortcut offers the list.", 12f, Ui.MUTED)
-        itemsField = Ui.field(itemsCard, "List items, one per line", multi = true)
+        headerWithArrows(itemsCard, "Elementos de la lista")
+        Ui.text(itemsCard, "Uno por línea. Al tocar el atajo, se ofrece la lista.", 12f, Ui.MUTED)
+        itemsField = Ui.field(itemsCard, "Elementos, uno por línea", multi = true)
         itemsCard.visibility = View.GONE
 
         varsCard = Ui.card(root)
@@ -314,7 +314,7 @@ class PhraseEditActivity : Activity() {
         // the explanation does not have to.
         val varsHelp = Ui.text(
             varsCard,
-            "Tap one to insert it. When the phrase expands, the token is replaced by what it names. The small line under each is today's example.",
+            "Toca una para insertarla. Cuando la frase se expande, la ficha se reemplaza por lo que nombra. La línea pequeña bajo cada una es el ejemplo de hoy.",
             13f, Ui.MUTED
         )
         (varsHelp.layoutParams as? LinearLayout.LayoutParams)?.let {
@@ -383,7 +383,7 @@ class PhraseEditActivity : Activity() {
         }
 
         val over = Ui.card(root)
-        Ui.sectionLabel(over, "This phrase only")
+        Ui.sectionLabel(over, "Solo esta frase")
         // What this card is, said once (Oscar, 2026-12-21: the card
         // did not show what it was). These are the same behaviours
         // Settings governs for every phrase; here they can be bent
@@ -393,7 +393,7 @@ class PhraseEditActivity : Activity() {
         // it breathe).
         val overHelp = Ui.text(
             over,
-            "These follow Settings for every phrase. Change one here, and only this phrase changes.",
+            "Esto sigue a Ajustes en cada frase. Cambia uno aquí y solo cambia esta frase.",
             13f, Ui.MUTED
         )
         (overHelp.layoutParams as? LinearLayout.LayoutParams)?.let {
@@ -442,16 +442,16 @@ class PhraseEditActivity : Activity() {
 
         if (editingId != 0L) {
             val danger = Ui.card(root, gapBefore = 12)
-            Ui.sectionLabel(danger, "Danger", Ui.RED_SOFT)
-            Ui.dangerButton(danger, "Delete this phrase") {
+            Ui.sectionLabel(danger, "Peligro", Ui.RED_SOFT)
+            Ui.dangerButton(danger, "Eliminar esta frase") {
                 Ui.confirm(
-                    this, "Delete “${shortcutField.text}”?", null,
-                    confirmLabel = "Delete", danger = true
+                    this, "¿Eliminar «${shortcutField.text}»?", null,
+                    confirmLabel = "Eliminar", danger = true
                 ) { db.delete(editingId); finish() }
             }
         }
 
-        Ui.button(screen.bar, "Save") { save() }
+        Ui.button(screen.bar, "Guardar") { save() }
     }
 
     private fun openActionEditor() {
@@ -471,13 +471,13 @@ class PhraseEditActivity : Activity() {
         if (::varsCard.isInitialized) varsCard.visibility = if (kind == 0) View.VISIBLE else View.GONE
         if (::titleView.isInitialized) {
             titleView.text = when {
-                kind == 1 && editingId == 0L -> "New list"
-                kind == 1 -> "Edit list"
-                editingId == 0L -> "New phrase"
-                else -> "Edit phrase"
+                kind == 1 && editingId == 0L -> "Lista nueva"
+                kind == 1 -> "Editar lista"
+                editingId == 0L -> "Frase nueva"
+                else -> "Editar frase"
             }
         }
-        if (::mainLabel.isInitialized) mainLabel.text = if (kind == 1) "THE LIST" else "THE PHRASE"
+        if (::mainLabel.isInitialized) mainLabel.text = if (kind == 1) "LA LISTA" else "LA FRASE"
     }
 
     /** The row's state as an icon: shape says where the value
@@ -491,18 +491,18 @@ class PhraseEditActivity : Activity() {
             1 -> {
                 iv.setImageResource(R.drawable.ic_check)
                 iv.setColorFilter(Ui.GOLD, srcIn)
-                iv.contentDescription = "On"
+                iv.contentDescription = "Encendido"
             }
             0 -> {
                 iv.setImageResource(R.drawable.ic_x)
                 iv.setColorFilter(Ui.MUTED, srcIn)
-                iv.contentDescription = "Off"
+                iv.contentDescription = "Apagado"
             }
             else -> {
                 val on = globalOf(key)
                 iv.setImageResource(R.drawable.ic_globe)
                 iv.setColorFilter(if (on) Ui.GOLD else Ui.MUTED, srcIn)
-                iv.contentDescription = "Follow global (${if (on) "on" else "off"})"
+                iv.contentDescription = "Sigue a Ajustes (${if (on) "encendido" else "apagado"})"
             }
         }
     }
@@ -511,7 +511,7 @@ class PhraseEditActivity : Activity() {
         val cur = overrideVals[key] ?: -1
         Ui.choose(
             this, label,
-            listOf("Follow global", "Off", "On"),
+            listOf("Sigue a Ajustes", "Apagado", "Encendido"),
             selectedIndex = cur + 1
         ) { which ->
             val v = which - 1
@@ -537,9 +537,9 @@ class PhraseEditActivity : Activity() {
         if (!::overridesSummaryTv.isInitialized) return
         val changed = overrideVals.values.count { it != -1 }
         overridesSummaryTv.text = if (changed == 0)
-            "All six follow Settings — tap to change one"
+            "Las seis siguen a Ajustes: toca para cambiar una"
         else
-            "$changed changed for this phrase — tap to see ${if (changed == 1) "it" else "them"}"
+            "$changed cambiadas para esta frase: toca para ver ${if (changed == 1) "la" else "las"}"
     }
 
     private fun loadExisting() {
@@ -552,7 +552,7 @@ class PhraseEditActivity : Activity() {
         category = p.category
         categorySetter?.invoke(p.category)
         kindPos = p.kind
-        kindValue.text = if (p.kind == 1) "List of phrases" else "Phrase"
+        kindValue.text = if (p.kind == 1) "Lista de frases" else "Frase"
         applyKindVisibility(p.kind)
         if (p.kind == 1) itemsField.setText(db.listItems(p.id).joinToString("\n"))
         val loaded = mapOf(
@@ -579,22 +579,22 @@ class PhraseEditActivity : Activity() {
             return
         }
         if (sc.length < prefs.minCommandLength) {
-            showError("Commands need at least ${prefs.minCommandLength} characters. That length is a Settings choice.", shortcutField)
+            showError("Los comandos necesitan al menos ${prefs.minCommandLength} caracteres. Ese largo es una decisión de Ajustes.", shortcutField)
             return
         }
         val kind = kindPos
         val items = itemsField.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (kind == 0 && phraseField.text.toString().isBlank()) {
-            showError("Write the phrase this shortcut expands to.", phraseField)
+            showError("Escribe la frase a la que este atajo se expande.", phraseField)
             return
         }
         if (kind == 1 && items.isEmpty()) {
-            showError("A list needs at least one item, one per line.", itemsField)
+            showError("Una lista necesita al menos un elemento, uno por línea.", itemsField)
             return
         }
         val clash = db.findByShortcut(sc)
         if (clash != null && clash.id != editingId) {
-            showError("“$sc” already exists. Edit that one instead.", shortcutField)
+            showError("«$sc» ya existe. Edita ese.", shortcutField)
             return
         }
         errorLine.visibility = View.GONE
@@ -626,7 +626,7 @@ class PhraseEditActivity : Activity() {
         db.saveWithItems(p, if (kind == 1) items else null)
         Toast.makeText(
             this,
-            if (autoCat != null) "Saved “$sc”. Sorted into $autoCat." else "Saved “$sc”.",
+            if (autoCat != null) "Guardado «$sc». Ordenado en $autoCat." else "Guardado «$sc».",
             Toast.LENGTH_SHORT
         ).show()
         finish()

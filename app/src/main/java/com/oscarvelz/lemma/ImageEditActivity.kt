@@ -47,18 +47,18 @@ class ImageEditActivity : Activity() {
     private fun buildUi() {
         val screen = Ui.pinnedScreen(this)
         val root = screen.column
-        Ui.title(root, if (editingId == 0L) "New image" else "Edit image")
-        Ui.subtitle(root, "Type the shortcut and the picture is pasted into the field.")
+        Ui.title(root, if (editingId == 0L) "Imagen nueva" else "Editar imagen")
+        Ui.subtitle(root, "Escribe el atajo y la imagen se pega en el campo.")
 
         val imgCard = Ui.card(root)
-        Ui.sectionLabel(imgCard, "The image")
+        Ui.sectionLabel(imgCard, "La imagen")
         preview = ImageView(this)
         preview.adjustViewBounds = true
         preview.maxHeight = Ui.dp(this, 260)
         preview.scaleType = ImageView.ScaleType.FIT_CENTER
         preview.visibility = View.GONE
         imgCard.addView(preview)
-        Ui.ghostButton(imgCard, if (editingId == 0L) "Choose an image" else "Choose a different image") {
+        Ui.ghostButton(imgCard, if (editingId == 0L) "Elegir una imagen" else "Elegir otra imagen") {
             val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
             i.addCategory(Intent.CATEGORY_OPENABLE)
             i.type = "image/*"
@@ -66,26 +66,26 @@ class ImageEditActivity : Activity() {
         }
         Ui.text(
             imgCard,
-            "The picture lands only where images are accepted, like chats. A plain text field has nowhere to put it, and Lemma will say so.",
+            "La imagen cae solo donde se aceptan imágenes, como los chats. Un campo de texto simple no tiene dónde ponerla, y Lemma lo dirá.",
             13f, Ui.MUTED
         )
 
         val main = Ui.card(root)
-        Ui.sectionLabel(main, "The shortcut")
-        shortcutField = Ui.field(main, "Shortcut, e.g. logo")
-        noteField = Ui.field(main, "Note (optional)")
+        Ui.sectionLabel(main, "El atajo")
+        shortcutField = Ui.field(main, "Atajo, por ejemplo logo")
+        noteField = Ui.field(main, "Nota (opcional)")
         categorySetter = Ui.categoryRow(this, main, db, "") { category = it }
-        pinSwitch = Ui.switchRow(main, "Pin to the top of every list", pinned) { pinned = it }
+        pinSwitch = Ui.switchRow(main, "Fijar al principio de cada lista", pinned) { pinned = it }
         errorLine = Ui.text(main, "", 13f, Ui.RED_SOFT)
         errorLine.visibility = View.GONE
 
         if (editingId != 0L) {
             val danger = Ui.card(root, gapBefore = 12)
-            Ui.sectionLabel(danger, "Danger", Ui.RED_SOFT)
-            Ui.dangerButton(danger, "Delete this image shortcut") {
+            Ui.sectionLabel(danger, "Peligro", Ui.RED_SOFT)
+            Ui.dangerButton(danger, "Eliminar este atajo de imagen") {
                 Ui.confirm(
-                    this, "Delete “${shortcutField.text}”?", null,
-                    confirmLabel = "Delete", danger = true
+                    this, "¿Eliminar «${shortcutField.text}»?", null,
+                    confirmLabel = "Eliminar", danger = true
                 ) {
                     Images.delete(this, originalImageName)
                     db.delete(editingId)
@@ -94,7 +94,7 @@ class ImageEditActivity : Activity() {
             }
         }
 
-        Ui.button(screen.bar, "Save") { save() }
+        Ui.button(screen.bar, "Guardar") { save() }
     }
 
     private fun loadExisting() {
@@ -130,7 +130,7 @@ class ImageEditActivity : Activity() {
         val uri: Uri = data?.data ?: return
         val name = Images.store(this, uri)
         if (name == null) {
-            showError("That image could not be read.")
+            showError("Esa imagen no se pudo leer.")
             return
         }
         imageName = name
@@ -150,17 +150,17 @@ class ImageEditActivity : Activity() {
             return
         }
         if (sc.length < Prefs(this).minCommandLength) {
-            showError("Commands need at least ${Prefs(this).minCommandLength} characters. That length is a Settings choice.")
+            showError("Los comandos necesitan al menos ${Prefs(this).minCommandLength} caracteres. Ese largo es una decisión de Ajustes.")
             shortcutField.requestFocus()
             return
         }
         if (imageName.isEmpty() || !Images.exists(this, imageName)) {
-            showError("Choose an image first.")
+            showError("Elige primero una imagen.")
             return
         }
         val clash = db.findByShortcut(sc)
         if (clash != null && clash.id != editingId) {
-            showError("“$sc” already exists. Edit that one instead.")
+            showError("«$sc» ya existe. Edita ese.")
             return
         }
         errorLine.visibility = View.GONE
@@ -179,7 +179,7 @@ class ImageEditActivity : Activity() {
         if (originalImageName.isNotEmpty() && originalImageName != imageName) {
             Images.delete(this, originalImageName)
         }
-        Toast.makeText(this, "Saved “$sc”.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Guardado «$sc».", Toast.LENGTH_SHORT).show()
         finish()
     }
 

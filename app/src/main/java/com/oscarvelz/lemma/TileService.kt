@@ -20,9 +20,9 @@ class LemmaTileService : TileService() {
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             tile.subtitle = when {
-                paused -> "Paused"
-                on -> "On"
-                else -> "Off — tap to repair"
+                paused -> "En pausa"
+                on -> "Encendido"
+                else -> "Apagado: toca para reparar"
             }
         }
         tile.updateTile()

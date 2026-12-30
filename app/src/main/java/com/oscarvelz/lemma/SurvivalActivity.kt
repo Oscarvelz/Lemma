@@ -25,8 +25,8 @@ class SurvivalActivity : Activity() {
         Ui.boot(this)
         prefs = Prefs(this)
         box = Ui.root(this)
-        Ui.title(box, "Survival")
-        Ui.subtitle(box, "Why Lemma stops, and the repair for each cause. Checked live, now.")
+        Ui.title(box, "Supervivencia")
+        Ui.subtitle(box, "Por qué se detiene Lemma y la reparación de cada causa. Revisado en vivo, ahora.")
         CompanionService.start(this)
         Persistence.armWatchdog(this)
     }
@@ -38,7 +38,7 @@ class SurvivalActivity : Activity() {
     }
 
     private fun fmt(ts: Long): String =
-        if (ts == 0L) "never" else SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(ts))
+        if (ts == 0L) "nunca" else SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(ts))
 
     /**
      * A status sentence: the prose wears the text color, and the state is
@@ -77,48 +77,48 @@ class SurvivalActivity : Activity() {
         val a11yEnabled = Persistence.accessibilityEnabled(this)
         val connected = EngineState.connected
         val c1 = Ui.card(box)
-        Ui.statusTitle(c1, "Accessibility", a11yEnabled)
+        Ui.statusTitle(c1, "Accesibilidad", a11yEnabled)
         if (a11yEnabled) {
-            stateLine(c1, "On.", true, "The switch is on in Settings.")
+            stateLine(c1, "Encendida.", true, "El interruptor está encendido en Ajustes.")
         } else {
-            stateLine(c1, "Off.", false, "Without this, nothing can expand.")
-            Ui.button(c1, "Open accessibility settings") {
+            stateLine(c1, "Apagada.", false, "Sin esto, nada puede expandirse.")
+            Ui.button(c1, "Abrir los ajustes de accesibilidad") {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
 
         val c2 = Ui.card(box)
-        Ui.statusTitle(c2, "Engine connection", connected)
+        Ui.statusTitle(c2, "Conexión del motor", connected)
         when {
-            connected -> stateLine(c2, "Connected.", true, "Since ${fmt(prefs.serviceConnectedAt)}.")
+            connected -> stateLine(c2, "Conectado.", true, "Desde ${fmt(prefs.serviceConnectedAt)}.")
             a11yEnabled -> stateLine(
-                c2, "Not connected.", false,
-                "The switch is on, but the engine is not bound. Toggle accessibility off and on once."
+                c2, "No conectado.", false,
+                "El interruptor está encendido, pero el motor no está enlazado. Apaga y enciende la accesibilidad una vez."
             )
-            else -> stateLine(c2, "Not connected.", false, "Turn accessibility on first.")
+            else -> stateLine(c2, "No conectado.", false, "Enciende primero la accesibilidad.")
         }
 
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         val unrestricted = pm.isIgnoringBatteryOptimizations(packageName)
         val c3 = Ui.card(box)
-        Ui.statusTitle(c3, "Battery", unrestricted)
+        Ui.statusTitle(c3, "Batería", unrestricted)
         if (unrestricted) {
-            stateLine(c3, "Unrestricted.", true, "The phone will not put Lemma to sleep.")
+            stateLine(c3, "Sin restricciones.", true, "El teléfono no dormirá a Lemma.")
             // Nothing is broken here, so the door is a quiet row, not the
             // loudest element on the screen.
-            Ui.navRow(c3, "Open battery settings for Lemma") {
+            Ui.navRow(c3, "Abrir los ajustes de batería de Lemma") {
                 val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                 i.data = Uri.parse("package:$packageName")
                 startActivity(i)
             }
         } else {
-            stateLine(c3, "Restricted.", false, "This is the usual reason expansion apps die after a while.")
-            Ui.button(c3, "Ask for unrestricted battery") {
+            stateLine(c3, "Restringida.", false, "Esta es la razón usual por la que las apps de expansión mueren al rato.")
+            Ui.button(c3, "Pedir batería sin restricciones") {
                 val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                 i.data = Uri.parse("package:$packageName")
                 startActivity(i)
             }
-            Ui.ghostButton(c3, "Open battery settings for Lemma") {
+            Ui.ghostButton(c3, "Abrir los ajustes de batería de Lemma") {
                 val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                 i.data = Uri.parse("package:$packageName")
                 startActivity(i)
@@ -126,7 +126,7 @@ class SurvivalActivity : Activity() {
         }
 
         val c4 = Ui.card(box)
-        Ui.sectionLabel(c4, "Signs of life")
+        Ui.sectionLabel(c4, "Señales de vida")
         // What this card is for, said once, in one line (1.9.21,
         // Oscar's condition for keeping it): the reading earned its
         // place by cornering real faults, but it is a diagnostic,
@@ -134,10 +134,10 @@ class SurvivalActivity : Activity() {
         // opens only when there is something to read.
         Ui.text(
             c4,
-            "What the engine last saw, written down as it happens. If an expansion ever fails, the fault can be read here instead of guessed.",
+            "Lo último que vio el motor, escrito al momento. Si una expansión falla, la falla se lee aquí en vez de adivinarse.",
             13f, Ui.MUTED
         )
-        Ui.navRow(c4, if (prefs.signsOpen) "Hide the reading" else "Show the reading") {
+        Ui.navRow(c4, if (prefs.signsOpen) "Ocultar la lectura" else "Mostrar la lectura") {
             prefs.signsOpen = !prefs.signsOpen
             render()
         }
@@ -145,26 +145,26 @@ class SurvivalActivity : Activity() {
         signsBody.orientation = LinearLayout.VERTICAL
         signsBody.visibility = if (prefs.signsOpen) View.VISIBLE else View.GONE
         c4.addView(signsBody)
-        figure(signsBody, "Last expansion", fmt(prefs.lastExpansionAt))
-        if (prefs.lastExpansionApp.isNotEmpty()) figure(signsBody, "Last expansion app", appLabel(prefs.lastExpansionApp))
-        figure(signsBody, "Expansions in total", prefs.expansionsTotal.toString())
-        figure(signsBody, "Last automatic check", fmt(prefs.lastWatchdogAt))
+        figure(signsBody, "Última expansión", fmt(prefs.lastExpansionAt))
+        if (prefs.lastExpansionApp.isNotEmpty()) figure(signsBody, "App de la última expansión", appLabel(prefs.lastExpansionApp))
+        figure(signsBody, "Expansiones en total", prefs.expansionsTotal.toString())
+        figure(signsBody, "Última revisión automática", fmt(prefs.lastWatchdogAt))
         if (prefs.probeAt > 0) {
             // The event probe (1.9.5): what the engine last saw, so a
             // field where nothing works can be read instead of guessed.
-            figure(signsBody, "Last event", fmt(prefs.probeAt))
-            if (prefs.probePkg.isNotEmpty()) figure(signsBody, "Event app", appLabel(prefs.probePkg))
-            if (prefs.probeType.isNotEmpty()) figure(signsBody, "Event kind", prefs.probeType)
+            figure(signsBody, "Último evento", fmt(prefs.probeAt))
+            if (prefs.probePkg.isNotEmpty()) figure(signsBody, "App del evento", appLabel(prefs.probePkg))
+            if (prefs.probeType.isNotEmpty()) figure(signsBody, "Tipo de evento", prefs.probeType)
             figure(
-                signsBody, "Field found",
+                signsBody, "Campo encontrado",
                 if (prefs.probeNode) {
-                    if (prefs.probeEditable) "yes, editable" else "yes, not editable"
+                    if (prefs.probeEditable) "sí, editable" else "sí, no editable"
                 } else "no"
             )
-            if (prefs.probeClass.isNotEmpty()) figure(signsBody, "Field class", prefs.probeClass)
-            figure(signsBody, "Text the event carried", prefs.probePayload.toString())
-            if (prefs.probeText >= 0) figure(signsBody, "Text read", prefs.probeText.toString())
-            if (prefs.probeStage.isNotEmpty()) figure(signsBody, "How far it got", prefs.probeStage)
+            if (prefs.probeClass.isNotEmpty()) figure(signsBody, "Clase del campo", prefs.probeClass)
+            figure(signsBody, "Texto que traía el evento", prefs.probePayload.toString())
+            if (prefs.probeText >= 0) figure(signsBody, "Texto leído", prefs.probeText.toString())
+            if (prefs.probeStage.isNotEmpty()) figure(signsBody, "Hasta dónde llegó", prefs.probeStage)
             // The match-check records, one per app (1.9.9), newest
             // first: each app keeps its own last word and gates, so
             // typing in one app no longer erases another's reading.
@@ -183,28 +183,28 @@ class SurvivalActivity : Activity() {
                         val gate = rec.optString("g", "")
                         val word = rec.optString("w", "")
                         var value = if (word.isNotEmpty()) {
-                            "word \u201C$word\u201D" +
-                                " \u00B7 shortcut ${if (rec.optBoolean("f")) "yes" else "no"}" +
-                                " \u00B7 trigger ${if (rec.optBoolean("t")) "yes" else "no"}" +
-                                if (gate.isNotEmpty()) " \u00B7 gate $gate" else ""
+                            "palabra \u201C$word\u201D" +
+                                " \u00B7 atajo ${if (rec.optBoolean("f")) "sí" else "no"}" +
+                                " \u00B7 disparador ${if (rec.optBoolean("t")) "sí" else "no"}" +
+                                if (gate.isNotEmpty()) " \u00B7 puerta $gate" else ""
                         } else {
                             // No word ever formed in this app: the
                             // diary alone speaks (event kind, cursor,
                             // text length at the handler).
-                            "${rec.optString("k", "text")} event \u00B7 cursor ${rec.optInt("s", -1)}" +
-                                " \u00B7 text ${rec.optInt("l", 0)} \u00B7 no word reached"
+                            "evento ${rec.optString("k", "texto")} \u00B7 cursor ${rec.optInt("s", -1)}" +
+                                " \u00B7 texto ${rec.optInt("l", 0)} \u00B7 no llegó palabra"
                         }
                         val undo = rec.optString("u", "")
-                        if (undo.isNotEmpty()) value += " \u00B7 undo $undo"
+                        if (undo.isNotEmpty()) value += " \u00B7 deshacer $undo"
                         figure(signsBody, appLabel(pkgName), value)
                     }
                 } catch (_: Exception) { }
             }
-            if (prefs.probeUndo.isNotEmpty()) figure(signsBody, "Undo", prefs.probeUndo)
+            if (prefs.probeUndo.isNotEmpty()) figure(signsBody, "Deshacer", prefs.probeUndo)
             if (prefs.probePvShowAt > 0) {
                 val secs = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                figure(signsBody, "Preview last shown", "“${prefs.probePvShowWord}” · ${secs.format(Date(prefs.probePvShowAt))}")
-                if (prefs.probePvHideAt > 0) figure(signsBody, "Preview last hidden", "${prefs.probePvHide} · ${secs.format(Date(prefs.probePvHideAt))}")
+                figure(signsBody, "Vista previa mostrada", "“${prefs.probePvShowWord}” · ${secs.format(Date(prefs.probePvShowAt))}")
+                if (prefs.probePvHideAt > 0) figure(signsBody, "Vista previa ocultada", "${prefs.probePvHide} · ${secs.format(Date(prefs.probePvHideAt))}")
             }
             if (prefs.probePvLog.isNotEmpty() && prefs.probePvLog != "[]") {
                 val lines = try { org.json.JSONArray(prefs.probePvLog) } catch (_: Exception) { org.json.JSONArray() }
@@ -213,28 +213,28 @@ class SurvivalActivity : Activity() {
                     if (sb.isNotEmpty()) sb.append("\n")
                     sb.append(lines.optString(i))
                 }
-                if (sb.isNotEmpty()) figure(signsBody, "Preview log", sb.toString())
+                if (sb.isNotEmpty()) figure(signsBody, "Registro de la vista previa", sb.toString())
             }
         }
         if (prefs.overlayFailures > 0) {
-            figure(signsBody, "Panels that failed to open", "${prefs.overlayFailures}, last ${fmt(prefs.lastOverlayFailureAt)}")
+            figure(signsBody, "Paneles que no pudieron abrirse", "${prefs.overlayFailures}, último ${fmt(prefs.lastOverlayFailureAt)}")
         }
         if (prefs.restartFailures > 0) {
-            figure(signsBody, "Restarts the phone refused", prefs.restartFailures.toString())
+            figure(signsBody, "Reinicios que el teléfono rechazó", prefs.restartFailures.toString())
         }
         val fails = prefs.failures()
         if (fails.isNotEmpty()) {
-            Ui.text(signsBody, "Apps where expansion has failed:", 14f, Ui.TEXT, bold = true)
+            Ui.text(signsBody, "Apps donde la expansión ha fallado:", 14f, Ui.TEXT, bold = true)
             for ((pkg, n) in fails.take(6)) {
                 val at = prefs.failureAt(pkg)
                 val rowLay = Ui.rowCard(signsBody)
-                Ui.text(rowLay, "${appLabel(pkg)} — $n times${if (at > 0) ", last ${fmt(at)}" else ""}", 13f, Ui.MUTED)
+                Ui.text(rowLay, "${appLabel(pkg)} — $n veces${if (at > 0) ", última ${fmt(at)}" else ""}", 13f, Ui.MUTED)
             }
-            Ui.ghostButton(signsBody, "Clear the failure list") { prefs.clearFailures(); render() }
+            Ui.ghostButton(signsBody, "Borrar la lista de fallos") { prefs.clearFailures(); render() }
         }
         val pasteFirst = prefs.pasteFirstApps()
         if (pasteFirst.isNotEmpty()) {
-            Ui.text(signsBody, "In these apps Lemma pastes the text, because typing it in did not work there:", 14f, Ui.TEXT, bold = true)
+            Ui.text(signsBody, "En estas apps Lemma pega el texto, porque escribirlo ahí no funcionó:", 14f, Ui.TEXT, bold = true)
             for (pkg in pasteFirst.take(6)) {
                 val rowLay = Ui.rowCard(signsBody)
                 Ui.text(rowLay, appLabel(pkg), 13f, Ui.MUTED)
@@ -242,15 +242,15 @@ class SurvivalActivity : Activity() {
         }
 
         val c5 = Ui.card(box)
-        Ui.sectionLabel(c5, "The honest limits")
-        limitRow(c5, "Force Stop", "No app can undo it. Open Lemma once and it comes back.")
-        limitRow(c5, "Accessibility switched off", "Only you can switch it on again. Lemma can notice, and point here.")
+        Ui.sectionLabel(c5, "Los límites honestos")
+        limitRow(c5, "Forzar detención", "Ninguna app puede deshacerlo. Abre Lemma una vez y vuelve.")
+        limitRow(c5, "Accesibilidad apagada", "Solo tú puedes encenderla de nuevo. Lemma puede darse cuenta y señalar aquí.")
         limitRow(
-            c5, "Non-standard fields",
-            "Gmail, Docs, Word, OneNote, Outlook, Evernote, Samsung Notes, Firefox, Termux. Expansion can fail there; the assistant is the way in."
+            c5, "Campos no estándar",
+            "Gmail, Docs, Word, OneNote, Outlook, Evernote, Samsung Notes, Firefox, Termux. La expansión puede fallar ahí; el asistente es la entrada."
         )
         if (Build.VERSION.SDK_INT >= 31) {
-            Ui.valueRow(c5, "Android version", Build.VERSION.RELEASE ?: "")
+            Ui.valueRow(c5, "Versión de Android", Build.VERSION.RELEASE ?: "")
         }
     }
 

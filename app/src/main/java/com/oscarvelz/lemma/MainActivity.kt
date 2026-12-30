@@ -130,12 +130,12 @@ class MainActivity : Activity() {
 
         // Your phrases: the search lives inside the card, and so do the rows.
         val searchCard = Ui.card(root)
-        phrasesLabel = Ui.sectionLabel(searchCard, "Your phrases")
-        captionView = Ui.text(searchCard, "Tap a row to edit it. Hold it to delete it.", 12f, Ui.MUTED)
+        phrasesLabel = Ui.sectionLabel(searchCard, "Tus frases")
+        captionView = Ui.text(searchCard, "Toca una fila para editarla. Manténla para eliminarla.", 12f, Ui.MUTED)
         // The search stands first and the category below it
         // (Oscar's order, 2026-12-22): the field you type in leads,
         // the filter follows.
-        val search = Ui.searchField(searchCard, "Search shortcuts, phrases, notes")
+        val search = Ui.searchField(searchCard, "Buscar atajos, frases, notas")
         searchField = search
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
@@ -171,13 +171,13 @@ class MainActivity : Activity() {
                 sel.shortcut = "sel3"
                 sel.kind = 2
                 sel.phrase = Actions.encode(listOf(AStep("select_words_back", "3")))
-                sel.note = "Example action: select the last three words"
+                sel.note = "Acción de ejemplo: seleccionar las últimas tres palabras"
                 db.save(sel)
                 val cp = Phrase()
                 cp.shortcut = "cp3"
                 cp.kind = 2
                 cp.phrase = Actions.encode(listOf(AStep("select_words_back", "3"), AStep("copy_selection")))
-                cp.note = "Example action: copy the last three words"
+                cp.note = "Acción de ejemplo: copiar las últimas tres palabras"
                 db.save(cp)
             }
             prefs.seededActions = true
@@ -189,7 +189,7 @@ class MainActivity : Activity() {
             R.drawable.ic_tab_phrases, R.drawable.ic_tab_images,
             R.drawable.ic_tab_actions, R.drawable.ic_tab_clipboard
         )
-        val tabNames = listOf("Phrases", "Images", "Actions", "Clipboard")
+        val tabNames = listOf("Frases", "Imágenes", "Acciones", "Portapapeles")
         val cells = ArrayList<LinearLayout>()
         for (i in tabNames.indices) {
             val cell = LinearLayout(this)
@@ -200,7 +200,7 @@ class MainActivity : Activity() {
             clp.rightMargin = Ui.dp(this, 2)
             cell.layoutParams = clp
             cell.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 5))
-            cell.contentDescription = "${tabNames[i]} tab"
+            cell.contentDescription = "Ficha ${tabNames[i]}"
             val icon = android.widget.ImageView(this)
             icon.setImageResource(tabIcons[i])
             cell.addView(icon, LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)))
@@ -307,9 +307,9 @@ class MainActivity : Activity() {
         val lib = tab != 3
         searchField?.visibility = if (lib) View.VISIBLE else View.GONE
         captionView?.text = if (lib) {
-            "Tap a row to edit it. Hold it to delete it."
+            "Toca una fila para editarla. Manténla para eliminarla."
         } else {
-            "Tap a copy to put it back on the clipboard. Hold a saved copy to delete it."
+            "Toca una copia para devolverla al portapapeles. Mantén una copia guardada para eliminarla."
         }
     }
 
@@ -331,9 +331,9 @@ class MainActivity : Activity() {
         val setupDone = Persistence.accessibilityEnabled(this) &&
             pm.isIgnoringBatteryOptimizations(packageName)
         val label = when (tab) {
-            1 -> "New image"
-            2 -> "New action"
-            else -> "New phrase"
+            1 -> "Imagen nueva"
+            2 -> "Acción nueva"
+            else -> "Frase nueva"
         }
         val target = when (tab) {
             1 -> ImageEditActivity::class.java
@@ -344,10 +344,10 @@ class MainActivity : Activity() {
         if (tab == 0) {
             // The two bubbles breathe: a real gap between the filled
             // door and the clipboard row under it.
-            val row = Ui.navRow(box, "New phrase from the clipboard") {
+            val row = Ui.navRow(box, "Frase nueva desde el portapapeles") {
                 val clip = Variables.clipboardText(this)
                 if (clip.isBlank()) {
-                    Toast.makeText(this, "The clipboard is empty. Copy some text first.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "El portapapeles está vacío. Copia un texto primero.", Toast.LENGTH_LONG).show()
                 } else {
                     val i = Intent(this, PhraseEditActivity::class.java)
                     i.putExtra("prefill_phrase", clip)
@@ -416,16 +416,16 @@ class MainActivity : Activity() {
     private fun showDoors() {
         val paused = prefs.enginePaused
         Ui.choose(
-            this, "Doors and data",
+            this, "Puertas y datos",
             listOf(
                 // The owner's off switch, first in the doors: one tap
                 // turns Lemma off, one tap turns it back on.
-                if (paused) "Turn Lemma on" else "Turn Lemma off",
-                "Open the assistant",
-                "Survival — keep the engine alive",
-                "Import or restore",
-                "Export",
-                "Settings"
+                if (paused) "Encender Lemma" else "Apagar Lemma",
+                "Abrir el asistente",
+                "Supervivencia: mantener vivo el motor",
+                "Importar o restaurar",
+                "Exportar",
+                "Ajustes"
             ),
             iconRes = R.drawable.ic_doors,
             itemIcons = listOf(
@@ -446,8 +446,8 @@ class MainActivity : Activity() {
                 2 -> startActivity(Intent(this, SurvivalActivity::class.java))
                 3 -> pickImport()
                 4 -> Ui.choose(
-                    this, "Export",
-                    listOf("CSV (phrases only)", "Full backup (everything)")
+                    this, "Exportar",
+                    listOf("CSV (solo frases)", "Respaldo completo (todo)")
                 ) { w -> pickExport(csv = w == 0) }
                 5 -> startActivity(Intent(this, SettingsActivity::class.java))
             }
@@ -471,14 +471,14 @@ class MainActivity : Activity() {
             return
         }
         card.visibility = View.VISIBLE
-        Ui.sectionLabel(card, "Set up Lemma")
+        Ui.sectionLabel(card, "Prepara Lemma")
         var step = 0
         var filledUsed = false
         if (!a11y) {
             step++
             val row = Ui.rowCard(card)
-            Ui.text(row, "Step $step. Turn on accessibility, so Lemma can watch for your shortcuts.", 15f, Ui.TEXT)
-            Ui.button(row, "Open accessibility settings") {
+            Ui.text(row, "Paso $step. Enciende la accesibilidad, para que Lemma pueda vigilar tus atajos.", 15f, Ui.TEXT)
+            Ui.button(row, "Abrir los ajustes de accesibilidad") {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             filledUsed = true
@@ -486,24 +486,24 @@ class MainActivity : Activity() {
         if (!batteryOk) {
             step++
             val row = Ui.rowCard(card)
-            Ui.text(row, "Step $step. Let Lemma use the battery without restrictions, so the phone does not put it to sleep.", 15f, Ui.TEXT)
+            Ui.text(row, "Paso $step. Deja que Lemma use la batería sin restricciones, para que el teléfono no lo duerma.", 15f, Ui.TEXT)
             // One filled action per screen: while the first step waits,
             // the second step's door wears tint.
             if (filledUsed) {
-                Ui.ghostButton(row, "Ask for unrestricted battery") {
+                Ui.ghostButton(row, "Pedir batería sin restricciones") {
                     val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                     i.data = Uri.parse("package:$packageName")
                     startActivity(i)
                 }
             } else {
-                Ui.button(row, "Ask for unrestricted battery") {
+                Ui.button(row, "Pedir batería sin restricciones") {
                     val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                     i.data = Uri.parse("package:$packageName")
                     startActivity(i)
                 }
             }
         }
-        Ui.text(card, "Then type gm in any app: the greeting expands, and you know it works.", 12f, Ui.MUTED)
+        Ui.text(card, "Luego escribe gm en cualquier app: el saludo se expande y sabes que funciona.", 12f, Ui.MUTED)
     }
 
     /**
@@ -546,9 +546,9 @@ class MainActivity : Activity() {
         statusLine.addView(dot, dlp)
         val st = android.widget.TextView(this)
         st.text = when {
-            paused -> "Paused — tap to turn on"
-            alive -> "Engine on"
-            else -> "Engine off — tap to repair"
+            paused -> "En pausa: toca para encender"
+            alive -> "Motor encendido"
+            else -> "Motor apagado: toca para reparar"
         }
         st.textSize = 12f
         st.setTextColor(Ui.MUTED)
@@ -565,7 +565,7 @@ class MainActivity : Activity() {
         dbBg.cornerRadius = Ui.dp(this, 12).toFloat()
         dbBg.setStroke(1, Ui.borderOf(Ui.GOLD))
         doorsBtn.background = dbBg
-        doorsBtn.contentDescription = "Doors and data"
+        doorsBtn.contentDescription = "Puertas y datos"
         val doorsIcon = android.widget.ImageView(this)
         doorsIcon.setImageResource(R.drawable.ic_doors)
         doorsIcon.setColorFilter(Ui.GOLD, android.graphics.PorterDuff.Mode.SRC_IN)
@@ -629,9 +629,9 @@ class MainActivity : Activity() {
         }
         val all = db.allPhrases().filter { it.kind in kinds }
         phrasesLabel?.text = when (tab) {
-            1 -> "IMAGES · ${all.size}"
-            2 -> "ACTIONS · ${all.size}"
-            else -> "PHRASES · ${all.size}"
+            1 -> "IMÁGENES · ${all.size}"
+            2 -> "ACCIONES · ${all.size}"
+            else -> "FRASES · ${all.size}"
         }
         // A filter chosen on another shelf may not exist on this one;
         // a filter that matches nothing here is dropped, not carried.
@@ -646,12 +646,12 @@ class MainActivity : Activity() {
             // three different facts, each with its way forward.
             when {
                 query.isNotEmpty() -> {
-                    Ui.text(listBox, "Nothing matches “$query”.", 14f, Ui.MUTED)
-                    Ui.navRow(listBox, "Clear the search") { searchField?.setText("") }
+                    Ui.text(listBox, "Nada coincide con «$query».", 14f, Ui.MUTED)
+                    Ui.navRow(listBox, "Borrar la búsqueda") { searchField?.setText("") }
                 }
                 cf != null -> {
-                    Ui.text(listBox, "Nothing in this category here.", 14f, Ui.MUTED)
-                    Ui.navRow(listBox, "Show everything") {
+                    Ui.text(listBox, "Nada de esta categoría aquí.", 14f, Ui.MUTED)
+                    Ui.navRow(listBox, "Mostrar todo") {
                         categoryFilter = null
                         shownCount = PAGE
                         refreshList()
@@ -662,9 +662,9 @@ class MainActivity : Activity() {
                     // shelf's own door above the library is the one door.
                     Ui.text(
                         listBox, when (tab) {
-                            1 -> "No images yet."
-                            2 -> "No actions yet."
-                            else -> "No phrases yet."
+                            1 -> "Aún no hay imágenes."
+                            2 -> "Aún no hay acciones."
+                            else -> "Aún no hay frases."
                         }, 14f, Ui.MUTED
                     )
                 }
@@ -710,9 +710,9 @@ class MainActivity : Activity() {
             sc.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             headRow.addView(sc)
             val tagText = when (p.kind) {
-                1 -> "list · ${counts[p.id] ?: 0}"
-                2 -> "action · ${Actions.decode(p.phrase).size} steps"
-                3 -> "image"
+                1 -> "lista · ${counts[p.id] ?: 0}"
+                2 -> "acción · ${Actions.decode(p.phrase).size} pasos"
+                3 -> "imagen"
                 else -> ""
             }
             // The tags are small print now, not pills: two bordered boxes
@@ -782,8 +782,8 @@ class MainActivity : Activity() {
             }
             c.setOnLongClickListener {
                 Ui.confirm(
-                    this, "Delete “${p.shortcut}”?", null,
-                    confirmLabel = "Delete", danger = true
+                    this, "¿Eliminar «${p.shortcut}»?", null,
+                    confirmLabel = "Eliminar", danger = true
                 ) {
                     if (p.kind == 3) Images.delete(this, p.phrase)
                     db.delete(p.id)
@@ -793,7 +793,7 @@ class MainActivity : Activity() {
             }
         }
         if (items.size > shownCount) {
-            Ui.navRow(listBox, "Show more (${items.size - shownCount} more)") {
+            Ui.navRow(listBox, "Mostrar más (${items.size - shownCount} más)") {
                 shownCount += PAGE
                 refreshList()
             }
@@ -819,8 +819,8 @@ class MainActivity : Activity() {
         }
         box.visibility = View.VISIBLE
         val current = when (val cf = categoryFilter) {
-            null -> "All · ${tabItems.size}"
-            "" -> "No category · ${tabItems.count { it.category.isEmpty() }}"
+            null -> "Todo · ${tabItems.size}"
+            "" -> "Sin categoría · ${tabItems.count { it.category.isEmpty() }}"
             else -> "$cf · ${counts[cf] ?: 0}"
         }
         // The filter row wears its own dress (Oscar, 2026-12-22):
@@ -846,7 +846,7 @@ class MainActivity : Activity() {
         tlp.rightMargin = Ui.dp(this, 10)
         host.addView(tag, tlp)
         val label = android.widget.TextView(this)
-        label.text = "Category: $current"
+        label.text = "Categoría: $current"
         label.textSize = 15f
         label.setTextColor(Ui.TEXT)
         label.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -860,13 +860,13 @@ class MainActivity : Activity() {
         host.setOnClickListener {
             val labels = ArrayList<String>()
             val values = ArrayList<String?>()
-            labels.add("All · ${tabItems.size}"); values.add(null)
+            labels.add("Todo · ${tabItems.size}"); values.add(null)
             val cats = counts.entries
                 .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() })
             for (e in cats) { labels.add("${e.key} · ${e.value}"); values.add(e.key) }
             val unc = tabItems.count { it.category.isEmpty() }
-            if (unc > 0) { labels.add("No category · $unc"); values.add("") }
-            Ui.choose(this, "Filter by category", labels) { which ->
+            if (unc > 0) { labels.add("Sin categoría · $unc"); values.add("") }
+            Ui.choose(this, "Filtrar por categoría", labels) { which ->
                 categoryFilter = values[which]
                 shownCount = PAGE
                 refreshList()
@@ -878,7 +878,7 @@ class MainActivity : Activity() {
     private fun renderClipboard() {
         filterBox?.visibility = View.GONE
         val copies = prefs.clipHistory()
-        phrasesLabel?.text = "CLIPBOARD · ${copies.size}"
+        phrasesLabel?.text = "PORTAPAPELES · ${copies.size}"
         val now = Variables.clipboardText(this)
         if (now.isNotBlank() && copies.none { it == now }) {
             // This shelf's own door, first in the shelf: capture, not
@@ -892,7 +892,7 @@ class MainActivity : Activity() {
             sb.setStroke(1, Ui.borderOf(Ui.GOLD))
             saveRow.background = sb
             val st = android.widget.TextView(this)
-            st.text = "Save the current clipboard as a copy"
+            st.text = "Guardar el portapapeles actual como copia"
             st.textSize = 15f
             st.setTextColor(Ui.GOLD)
             saveRow.addView(st)
@@ -904,14 +904,14 @@ class MainActivity : Activity() {
         }
         if (now.isNotBlank()) {
             val c = Ui.rowCard(listBox)
-            val head = Ui.text(c, "On the clipboard now", 12f, Ui.GOLD)
+            val head = Ui.text(c, "En el portapapeles ahora", 12f, Ui.GOLD)
             head.setTypeface(head.typeface, android.graphics.Typeface.BOLD)
             val body = Ui.text(c, now, 14f, Ui.TEXT)
             body.maxLines = 2
             body.ellipsize = android.text.TextUtils.TruncateAt.END
         }
         if (copies.isEmpty()) {
-            Ui.text(listBox, "No saved copies yet. Copies saved from the assistant land here.", 14f, Ui.MUTED)
+            Ui.text(listBox, "Aún no hay copias guardadas. Las copias que guardes desde el asistente caen aquí.", 14f, Ui.MUTED)
             return
         }
         for (copy in copies) {
@@ -923,12 +923,12 @@ class MainActivity : Activity() {
             c.setOnClickListener {
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("lemma", copy))
-                Toast.makeText(this, "Copied.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Copiado.", Toast.LENGTH_SHORT).show()
             }
             c.setOnLongClickListener {
                 Ui.confirm(
-                    this, "Delete this saved copy?", null,
-                    confirmLabel = "Delete", danger = true
+                    this, "¿Eliminar esta copia guardada?", null,
+                    confirmLabel = "Eliminar", danger = true
                 ) {
                     prefs.removeClip(copy)
                     refreshList()
@@ -968,7 +968,7 @@ class MainActivity : Activity() {
 
     private fun writeTo(uri: Uri, content: String) {
         contentResolver.openOutputStream(uri, "wt")?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-        Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Guardado.", Toast.LENGTH_SHORT).show()
     }
 
     /**
@@ -984,11 +984,11 @@ class MainActivity : Activity() {
             null
         }
         if (bytes == null) {
-            Ui.inform(this, "Import", "That file could not be opened. Nothing was imported.")
+            Ui.inform(this, "Importar", "Ese archivo no se pudo abrir. No se importó nada.")
             return
         }
         val report = Importer.import(this, db, bytes)
-        Ui.inform(this, "Import", report)
+        Ui.inform(this, "Importar", report)
         refreshList()
     }
 

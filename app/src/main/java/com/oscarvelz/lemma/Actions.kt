@@ -32,65 +32,65 @@ object Actions {
 
     val CATALOG: List<StepDef> = listOf(
         // Cursor
-        StepDef("cursor_start", "Move cursor to the start", "Cursor"),
-        StepDef("cursor_end", "Move cursor to the end", "Cursor"),
-        StepDef("cursor_line_start", "Move cursor to the start of the line", "Cursor"),
-        StepDef("cursor_line_end", "Move cursor to the end of the line", "Cursor"),
+        StepDef("cursor_start", "Mover el cursor al principio", "Cursor"),
+        StepDef("cursor_end", "Mover el cursor al final", "Cursor"),
+        StepDef("cursor_line_start", "Mover el cursor al principio de la línea", "Cursor"),
+        StepDef("cursor_line_end", "Mover el cursor al final de la línea", "Cursor"),
         // Select
-        StepDef("select_all", "Select all the text", "Select"),
-        StepDef("select_before", "Select the text before the cursor", "Select"),
-        StepDef("select_after", "Select the text after the cursor", "Select"),
-        StepDef("select_words_back", "Select words before the cursor", "Select", 1),
-        StepDef("select_words_fwd", "Select words after the cursor", "Select", 1),
-        StepDef("select_line", "Select the line", "Select"),
-        StepDef("select_sentence", "Select the sentence", "Select"),
-        StepDef("select_none", "Place the cursor at the end of the selection", "Select"),
+        StepDef("select_all", "Seleccionar todo el texto", "Seleccionar"),
+        StepDef("select_before", "Seleccionar el texto antes del cursor", "Seleccionar"),
+        StepDef("select_after", "Seleccionar el texto después del cursor", "Seleccionar"),
+        StepDef("select_words_back", "Seleccionar palabras antes del cursor", "Seleccionar", 1),
+        StepDef("select_words_fwd", "Seleccionar palabras después del cursor", "Seleccionar", 1),
+        StepDef("select_line", "Seleccionar la línea", "Seleccionar"),
+        StepDef("select_sentence", "Seleccionar la oración", "Seleccionar"),
+        StepDef("select_none", "Poner el cursor al final de la selección", "Seleccionar"),
         // Clipboard
-        StepDef("copy_all", "Copy all the text", "Clipboard"),
-        StepDef("copy_before", "Copy the text before the cursor", "Clipboard"),
-        StepDef("copy_after", "Copy the text after the cursor", "Clipboard"),
-        StepDef("copy_selection", "Copy the selection", "Clipboard"),
-        StepDef("cut_all", "Cut all the text", "Clipboard"),
-        StepDef("cut_before", "Cut the text before the cursor", "Clipboard"),
-        StepDef("cut_after", "Cut the text after the cursor", "Clipboard"),
-        StepDef("cut_selection", "Cut the selection", "Clipboard"),
-        StepDef("paste_clip", "Paste the clipboard", "Clipboard"),
+        StepDef("copy_all", "Copiar todo el texto", "Portapapeles"),
+        StepDef("copy_before", "Copiar el texto antes del cursor", "Portapapeles"),
+        StepDef("copy_after", "Copiar el texto después del cursor", "Portapapeles"),
+        StepDef("copy_selection", "Copiar la selección", "Portapapeles"),
+        StepDef("cut_all", "Cortar todo el texto", "Portapapeles"),
+        StepDef("cut_before", "Cortar el texto antes del cursor", "Portapapeles"),
+        StepDef("cut_after", "Cortar el texto después del cursor", "Portapapeles"),
+        StepDef("cut_selection", "Cortar la selección", "Portapapeles"),
+        StepDef("paste_clip", "Pegar el portapapeles", "Portapapeles"),
         // Delete
-        StepDef("delete_all", "Delete all the text", "Delete"),
-        StepDef("delete_before", "Delete the text before the cursor", "Delete"),
-        StepDef("delete_after", "Delete the text after the cursor", "Delete"),
-        StepDef("delete_selection", "Delete the selection", "Delete"),
-        StepDef("delete_line", "Delete the line", "Delete"),
-        StepDef("delete_words_back", "Delete words before the cursor", "Delete", 1),
-        StepDef("delete_words_fwd", "Delete words after the cursor", "Delete", 1),
+        StepDef("delete_all", "Borrar todo el texto", "Borrar"),
+        StepDef("delete_before", "Borrar el texto antes del cursor", "Borrar"),
+        StepDef("delete_after", "Borrar el texto después del cursor", "Borrar"),
+        StepDef("delete_selection", "Borrar la selección", "Borrar"),
+        StepDef("delete_line", "Borrar la línea", "Borrar"),
+        StepDef("delete_words_back", "Borrar palabras antes del cursor", "Borrar", 1),
+        StepDef("delete_words_fwd", "Borrar palabras después del cursor", "Borrar", 1),
         // Transform the whole field
-        StepDef("upper_field", "Make the whole field UPPERCASE", "Transform"),
-        StepDef("lower_field", "Make the whole field lowercase", "Transform"),
-        StepDef("title_field", "Make the whole field Title Case", "Transform"),
-        StepDef("clean_space", "Clean extra spaces in the field", "Transform"),
-        StepDef("clean_leading", "Remove spaces at the start of the field", "Transform"),
-        StepDef("clean_trailing", "Remove spaces at the end of the field", "Transform"),
-        StepDef("list_bullet", "Turn the lines into a bullet list", "Transform"),
-        StepDef("list_numbered", "Turn the lines into a numbered list", "Transform"),
-        StepDef("sentence_field", "Make the whole field Sentence case", "Transform"),
-        StepDef("upper_sel", "Make the selection UPPERCASE", "Transform"),
-        StepDef("lower_sel", "Make the selection lowercase", "Transform"),
-        StepDef("title_sel", "Make the selection Title Case", "Transform"),
-        StepDef("sentence_sel", "Make the selection Sentence case", "Transform"),
-        StepDef("join_lines", "Join the lines of the selection into one", "Transform"),
+        StepDef("upper_field", "Poner todo el campo en MAYÚSCULAS", "Transformar"),
+        StepDef("lower_field", "Poner todo el campo en minúsculas", "Transformar"),
+        StepDef("title_field", "Poner todo el campo en Tipo Título", "Transformar"),
+        StepDef("clean_space", "Limpiar los espacios de más en el campo", "Transformar"),
+        StepDef("clean_leading", "Quitar los espacios del principio del campo", "Transformar"),
+        StepDef("clean_trailing", "Quitar los espacios del final del campo", "Transformar"),
+        StepDef("list_bullet", "Convertir las líneas en lista con viñetas", "Transformar"),
+        StepDef("list_numbered", "Convertir las líneas en lista numerada", "Transformar"),
+        StepDef("sentence_field", "Poner todo el campo en tipo oración", "Transformar"),
+        StepDef("upper_sel", "Poner la selección en MAYÚSCULAS", "Transformar"),
+        StepDef("lower_sel", "Poner la selección en minúsculas", "Transformar"),
+        StepDef("title_sel", "Poner la selección en Tipo Título", "Transformar"),
+        StepDef("sentence_sel", "Poner la selección en tipo oración", "Transformar"),
+        StepDef("join_lines", "Unir las líneas de la selección en una", "Transformar"),
         // Wrap the selection (or the word at the cursor)
-        StepDef("wrap_angles", "Wrap in « »", "Wrap"),
-        StepDef("wrap_quotes", "Wrap in “ ”", "Wrap"),
-        StepDef("wrap_parens", "Wrap in ( )", "Wrap"),
-        StepDef("wrap_brackets", "Wrap in [ ]", "Wrap"),
+        StepDef("wrap_angles", "Envolver en « »", "Envolver"),
+        StepDef("wrap_quotes", "Envolver en “ ”", "Envolver"),
+        StepDef("wrap_parens", "Envolver en ( )", "Envolver"),
+        StepDef("wrap_brackets", "Envolver en [ ]", "Envolver"),
         // Insert and open
-        StepDef("insert", "Insert text", "Insert and open", 2),
-        StepDef("duplicate", "Duplicate the selection or the line", "Insert and open"),
-        StepDef("press_send", "Press Enter / Send", "Insert and open"),
-        StepDef("share_field", "Share the text of the field", "Insert and open"),
-        StepDef("email_field", "Email the text of the field", "Insert and open"),
+        StepDef("insert", "Insertar texto", "Insertar y abrir", 2),
+        StepDef("duplicate", "Duplicar la selección o la línea", "Insertar y abrir"),
+        StepDef("press_send", "Pulsar Intro / Enviar", "Insertar y abrir"),
+        StepDef("share_field", "Compartir el texto del campo", "Insertar y abrir"),
+        StepDef("email_field", "Enviar el texto del campo por correo", "Insertar y abrir"),
         // Count
-        StepDef("count_words", "Count words and characters", "Count")
+        StepDef("count_words", "Contar palabras y caracteres", "Contar")
     )
 
     fun def(code: String): StepDef? = CATALOG.firstOrNull { it.code == code }
@@ -416,8 +416,8 @@ object Actions {
                 val region = if (st.collapsed) st.text else st.text.substring(st.selStart, st.selEnd)
                 val words = region.split(Regex("\\s+")).count { it.isNotEmpty() }
                 val lines = if (region.isEmpty()) 0 else region.count { it == '\n' } + 1
-                val scope = if (st.collapsed) "The field" else "The selection"
-                fx.report("$scope: $words words · ${region.length} characters · $lines lines")
+                val scope = if (st.collapsed) "El campo" else "La selección"
+                fx.report("$scope: $words palabras · ${region.length} caracteres · $lines líneas")
                 st
             }
             "share_field" -> { fx.share(st.text); st }

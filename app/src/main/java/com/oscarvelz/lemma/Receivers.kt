@@ -70,9 +70,9 @@ object Persistence {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             val ch = android.app.NotificationChannel(
-                ALERT_CHANNEL, "Lemma repair alerts", android.app.NotificationManager.IMPORTANCE_DEFAULT
+                ALERT_CHANNEL, "Avisos de reparación de Lemma", android.app.NotificationManager.IMPORTANCE_DEFAULT
             )
-            ch.description = "Tells you when Lemma has stopped and how to repair it"
+            ch.description = "Te avisa cuando Lemma se detiene y cómo repararlo"
             nm.createNotificationChannel(ch)
         }
         val open = PendingIntent.getActivity(
@@ -105,8 +105,8 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             !a11y -> {
                 prefs.lastAccessibilityAlertAt = now
                 Persistence.postRepairAlert(
-                    applicationContext, "Lemma is off",
-                    "Accessibility is off, so shortcuts cannot expand. Tap to repair."
+                    applicationContext, "Lemma está apagado",
+                    "La accesibilidad está apagada y los atajos no pueden expandirse. Toca para reparar."
                 )
             }
             // The common death, and until 1.6 the invisible one: the switch
@@ -117,8 +117,8 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             !EngineState.connected -> {
                 prefs.lastAccessibilityAlertAt = now
                 Persistence.postRepairAlert(
-                    applicationContext, "Lemma stopped",
-                    "The engine is no longer connected, although the switch is on. Tap to repair."
+                    applicationContext, "Lemma se detuvo",
+                    "El motor ya no está conectado, aunque el interruptor está encendido. Toca para reparar."
                 )
             }
         }
