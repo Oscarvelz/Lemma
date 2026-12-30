@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private var phrasesLabel: android.widget.TextView? = null
     private var headerCard: LinearLayout? = null
     private var setupCard: LinearLayout? = null
+    private var updateCard: LinearLayout? = null
     private var searchField: EditText? = null
     private var query: String = ""
     private var captionView: android.widget.TextView? = null
@@ -54,7 +55,35 @@ class MainActivity : Activity() {
         Ui.ensureTheme(this)
         renderHeader()
         renderSetup()
+        renderUpdate()
         refreshList()
+        // The update watch looks on opening, throttled inside, and
+        // repaints its card when the look lands (1.9.40).
+        UpdateCheck.maybe(this) { renderUpdate() }
+    }
+
+    /** The update card: the news of a newer Lemma, with its door. */
+    private fun renderUpdate() {
+        val card = updateCard ?: return
+        card.removeAllViews()
+        val name = prefs.updateName
+        if (name.isEmpty() || prefs.updateUrl.isEmpty()) {
+            card.visibility = View.GONE
+            return
+        }
+        card.visibility = View.VISIBLE
+        Ui.sectionLabel(card, "Versión nueva")
+        Ui.text(card, "Lemma $name ya salió.", 15f, Ui.TEXT, bold = true)
+        Ui.explain(card, "El archivo se descarga y el instalador del sistema te pide la confirmación final.")
+        lateinit var btn: android.widget.Button
+        btn = Ui.button(card, "Descargar e instalar") {
+            btn.isEnabled = false
+            btn.text = "Descargando…"
+            UpdateCheck.downloadAndInstall(this) { ok ->
+                if (!ok) Toast.makeText(this, "La descarga falló. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
+                renderUpdate()
+            }
+        }
     }
 
     /**
@@ -121,6 +150,12 @@ class MainActivity : Activity() {
         // pass, the card is gone and the header alone carries the state.
         setupCard = Ui.card(root)
         renderSetup()
+
+        // The update watch's card (1.9.40): it stands only while a
+        // newer version of Lemma is known to exist, carrying the
+        // news and its door, and is gone the rest of the time.
+        updateCard = Ui.card(root)
+        renderUpdate()
 
         // The open shelf's creation door lives here, between setup and
         // the library, inside its own territory. renderCreate() draws

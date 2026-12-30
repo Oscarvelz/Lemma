@@ -178,6 +178,21 @@ class SettingsActivity : Activity() {
             }
         }
 
+        val versions = Ui.card(root)
+        Ui.sectionLabel(versions, "Versiones")
+        Ui.switchRow(versions, "Buscar versiones nuevas al abrir la app", prefs.updateCheck) { prefs.updateCheck = it }
+        Ui.navRow(versions, "Buscar ahora") {
+            UpdateCheck.now(this) {
+                val found = prefs.updateName
+                Toast.makeText(
+                    this,
+                    if (found.isEmpty()) "Ya tienes la última versión."
+                    else "Hay una versión nueva: $found. Está en la pantalla principal.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
         val about = Ui.card(root)
         Ui.sectionLabel(about, "Acerca de")
         val version = try {
@@ -186,7 +201,7 @@ class SettingsActivity : Activity() {
         Ui.text(about, "Lemma $version", 15f, Ui.TEXT, bold = true)
         Ui.explain(
             about,
-            "Expansión de texto que se queda en tu teléfono. Sin cuenta, sin Internet, sin anuncios: la app ni siquiera tiene el permiso de Internet.",
+            "Expansión de texto que se queda en tu teléfono. Sin cuenta, sin anuncios, sin rastreadores. Internet se usa para una sola cosa: mirar si hay una versión nueva de Lemma.",
             airAbove = 4
         )
     }

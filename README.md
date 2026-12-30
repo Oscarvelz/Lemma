@@ -3,7 +3,11 @@
 Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
 
 - Native Kotlin, single module, local database only.
-- No Internet permission, no ads, no trackers, no account, no premium.
+- No ads, no trackers, no account, no premium. The Internet
+  permission serves one named purpose (1.9.40): the app checks
+  its own repository for a newer version of itself and
+  downloads it when the user asks; nothing the user writes
+  ever leaves the phone.
 - Persistence first: companion foreground service, 15-minute watchdog,
   boot receiver, restart on swipe-away, and a Survival screen with live
   status and one-tap repairs.
@@ -20,6 +24,10 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.40: Lemma te avisa en su pantalla principal cuando sale
+  una versión nueva, con el botón para descargarla e
+  instalarla ahí mismo. Internet se usa solo para eso; nada
+  de lo que escribes sale del teléfono.
 - 1.9.39: Lemma ahora está en español: cada pantalla, botón y
   aviso se lee en español. Y las mayúsculas con sentido ya no
   reformatean tu frase: si el teclado le pone mayúscula a tu

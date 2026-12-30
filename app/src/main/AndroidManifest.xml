@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No INTERNET permission, by design. Nothing leaves the phone. -->
+    <!-- INTERNET, for one named purpose only (1.9.40, Oscar's
+         order): the visible app looks whether a newer version of
+         Lemma exists in its own repository, and downloads it when
+         the person asks. Nothing the user writes ever leaves the
+         phone; the engine never touches the network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- No SYSTEM_ALERT_WINDOW either: every floating surface is an
          accessibility overlay. It was declared until 1.6 and never used. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

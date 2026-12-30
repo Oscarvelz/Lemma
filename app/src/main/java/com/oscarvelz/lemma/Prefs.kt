@@ -38,6 +38,14 @@ class Prefs(ctx: Context) {
     // The notification permission is asked once, on Home, not nagged.
     var askedNotifPermission: Boolean get() = sp.getBoolean("asked_notif", false); set(v) = put("asked_notif", v)
 
+    // The update watch (1.9.40): whether the app may look for a new
+    // version of itself, when it last looked, and what it found.
+    var updateCheck: Boolean get() = sp.getBoolean("update_check", true); set(v) = put("update_check", v)
+    var updateCheckedAt: Long get() = sp.getLong("update_checked_at", 0); set(v) = sp.edit().putLong("update_checked_at", v).apply()
+    var updateName: String get() = sp.getString("update_name", "") ?: ""; set(v) = sp.edit().putString("update_name", v).apply()
+    var updateUrl: String get() = sp.getString("update_url", "") ?: ""; set(v) = sp.edit().putString("update_url", v).apply()
+    var updateNotifiedName: String get() = sp.getString("update_notified", "") ?: ""; set(v) = sp.edit().putString("update_notified", v).apply()
+
     // The owner's off switch, flipped from the doors menu: while true,
     // the engine ignores every field and draws nothing.
     var enginePaused: Boolean get() = sp.getBoolean("engine_paused", false); set(v) = put("engine_paused", v)
