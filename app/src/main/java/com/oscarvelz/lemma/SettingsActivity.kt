@@ -182,11 +182,13 @@ class SettingsActivity : Activity() {
         Ui.sectionLabel(versions, "Versiones")
         Ui.switchRow(versions, "Buscar versiones nuevas al abrir la app", prefs.updateCheck) { prefs.updateCheck = it }
         Ui.navRow(versions, "Buscar ahora") {
-            UpdateCheck.now(this) {
+            UpdateCheck.now(this) { reached ->
                 val found = prefs.updateName
                 Toast.makeText(
                     this,
-                    if (found.isEmpty()) "Ya tienes la última versión."
+                    // A look that never arrived cannot say you are up to date.
+                    if (!reached) "No se pudo mirar. Revisa la conexión e inténtalo de nuevo."
+                    else if (found.isEmpty()) "Ya tienes la última versión."
                     else "Hay una versión nueva: $found. Está en la pantalla principal.",
                     Toast.LENGTH_LONG
                 ).show()

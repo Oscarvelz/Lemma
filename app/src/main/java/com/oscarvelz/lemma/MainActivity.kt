@@ -62,12 +62,24 @@ class MainActivity : Activity() {
         UpdateCheck.maybe(this) { renderUpdate() }
     }
 
+    // Android lets only the focused window read the clipboard, and
+    // onResume comes before the focus: returning to this shelf after
+    // copying something elsewhere showed an empty clipboard.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && tab == 3) refreshList()
+    }
+
     /** The update card: the news of a newer Lemma, with its door. */
     private fun renderUpdate() {
         val card = updateCard ?: return
         card.removeAllViews()
         val name = prefs.updateName
-        if (name.isEmpty() || prefs.updateUrl.isEmpty()) {
+        // Judged against what is installed now: after updating, the card
+        // kept announcing the version already in hand for hours.
+        if (name.isEmpty() || prefs.updateUrl.isEmpty() ||
+            !UpdateCheck.newer(name, UpdateCheck.installedName(this))
+        ) {
             card.visibility = View.GONE
             return
         }
@@ -476,8 +488,15 @@ class MainActivity : Activity() {
                 }
                 // A door into a dead engine used to fail in total
                 // silence. When the engine is off, it leads to repair.
-                1 -> if (EngineState.engineOn(this) && !prefs.enginePaused) CompanionService.showAssistant(this)
-                else startActivity(Intent(this, SurvivalActivity::class.java))
+                1 -> when {
+                    // Paused by the owner: Survival would find nothing
+                    // broken. The switch is on this very screen.
+                    prefs.enginePaused -> Toast.makeText(
+                        this, "Lemma está en pausa. Enciéndelo para abrir el asistente.", Toast.LENGTH_LONG
+                    ).show()
+                    EngineState.engineOn(this) -> CompanionService.showAssistant(this)
+                    else -> startActivity(Intent(this, SurvivalActivity::class.java))
+                }
                 2 -> startActivity(Intent(this, SurvivalActivity::class.java))
                 3 -> pickImport()
                 4 -> Ui.choose(
@@ -1002,8 +1021,16 @@ class MainActivity : Activity() {
     }
 
     private fun writeTo(uri: Uri, content: String) {
-        contentResolver.openOutputStream(uri, "wt")?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-        Toast.makeText(this, "Guardado.", Toast.LENGTH_SHORT).show()
+        // A backup that was not written must never say it was, and a
+        // full disk or a cloud folder that refuses must not close the app.
+        val ok = try {
+            contentResolver.openOutputStream(uri, "wt")?.use {
+                it.write(content.toByteArray(Charsets.UTF_8))
+                true
+            } ?: false
+        } catch (_: Exception) { false }
+        if (ok) Toast.makeText(this, "Guardado.", Toast.LENGTH_SHORT).show()
+        else Ui.inform(this, "Exportar", "El archivo no se pudo guardar. Elige otra carpeta e inténtalo de nuevo.")
     }
 
     /**

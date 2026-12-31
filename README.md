@@ -24,6 +24,21 @@ Our own text-expansion app. Type a shortcut anywhere, get the whole phrase.
   lists launchable apps, so the view-all-packages permission is gone;
   clipboard copies are saved at honest moments (on request, or when the
   assistant opens) instead of a promised background history.
+- 1.9.41: el asistente se queda abierto. Abierto desde la propia
+  app se cerraba en el mismo instante: su ventana lleva el
+  nombre de Lemma, y el motor la tomaba por la app viniendo al
+  frente. Ahora cada panel sabe sobre qué app se abrió y solo
+  muere cuando esa app deja el frente; Atrás también lo cierra,
+  y sin un campo donde escribir, la frase elegida se copia.
+  Además: el azulejo ya no cierra Lemma en Android 14 con el
+  motor apagado; los botones de la notificación abren su
+  pantalla en Android 12 o posterior; el instalador de
+  versiones nuevas llega a abrirse y su tarjeta se va una vez
+  instalada; elegir de la lista de un comando reemplaza ese
+  comando y no la palabra del cursor; las listas elegidas desde
+  las sugerencias sí insertan; exportar dice la verdad cuando
+  no pudo guardar; y girar el teléfono no borra lo que estabas
+  escribiendo en un editor.
 - 1.9.40: Lemma te avisa en su pantalla principal cuando sale
   una versión nueva, con el botón para descargarla e
   instalarla ahí mismo. Internet se usa solo para eso; nada

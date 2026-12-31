@@ -43,11 +43,6 @@ class CompanionService : Service() {
                     startActivity(i)
                 }
             }
-            ACTION_OPEN_SURVIVAL -> {
-                val i = Intent(this, SurvivalActivity::class.java)
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(i)
-            }
         }
         // The notice re-reads the engine state on every start, so what it
         // says tracks the truth instead of the moment the service was born.
@@ -85,16 +80,23 @@ class CompanionService : Service() {
             this, 1, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val assistant = PendingIntent.getService(
-            this, 2, Intent(this, CompanionService::class.java).setAction(ACTION_SHOW_ASSISTANT),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val survival = PendingIntent.getService(
-            this, 3, Intent(this, CompanionService::class.java).setAction(ACTION_OPEN_SURVIVAL),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
         val paused = Prefs(this).enginePaused
         val on = EngineState.engineOn(this) && !paused
+        // Since Android 12 a notification may not reach a screen through
+        // a service: the tap is swallowed. Every button that leads to a
+        // screen opens it directly.
+        val survival = PendingIntent.getActivity(
+            this, 3, Intent(this, SurvivalActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val assistant = when {
+            on -> PendingIntent.getService(
+                this, 2, Intent(this, CompanionService::class.java).setAction(ACTION_SHOW_ASSISTANT),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            paused -> openApp
+            else -> survival
+        }
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)
             .setContentTitle(
@@ -122,7 +124,6 @@ class CompanionService : Service() {
         const val CHANNEL = "lemma_companion"
         const val NOTIF_ID = 77
         const val ACTION_SHOW_ASSISTANT = "com.oscarvelz.lemma.UI_SHOW_ASSISTANT"
-        const val ACTION_OPEN_SURVIVAL = "com.oscarvelz.lemma.UI_OPEN_SURVIVAL"
 
         /**
          * The single door every restart path walks through. On Android 12+

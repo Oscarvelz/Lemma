@@ -27,8 +27,9 @@ import java.net.URL
  * the power to install in silence, and Lemma does not pretend
  * otherwise. The engine never touches the network; only this
  * visible app does, and it sends nothing out: no phrase, no
- * setting, no identifier leaves the phone. A failed look is
- * silent and is tried again on a later opening.
+ * setting, no identifier leaves the phone. A failed look on
+ * opening is silent and is tried again on the next one; a look the
+ * person asked for answers whether it could be made.
  */
 object UpdateCheck {
     private const val API = "https://api.github.com/repos/Oscarvelz/Lemma/releases/latest"
@@ -56,17 +57,18 @@ object UpdateCheck {
         val prefs = Prefs(ctx)
         if (!prefs.updateCheck) { done?.invoke(); return }
         if (System.currentTimeMillis() - prefs.updateCheckedAt < 12 * 60 * 60 * 1000L) { done?.invoke(); return }
-        look(ctx, done)
+        look(ctx) { done?.invoke() }
     }
 
-    /** Look now, whatever the clock says (the Settings door). */
-    fun now(ctx: Context, done: (() -> Unit)? = null) = look(ctx, done)
+    /** Look now, whatever the clock says (the Settings door). The
+     *  answer says whether the look reached the repository at all. */
+    fun now(ctx: Context, done: (Boolean) -> Unit) = look(ctx, done)
 
-    private fun look(ctx: Context, done: (() -> Unit)?) {
+    private fun look(ctx: Context, done: (Boolean) -> Unit) {
         val app = ctx.applicationContext
         Thread {
             val prefs = Prefs(app)
-            prefs.updateCheckedAt = System.currentTimeMillis()
+            var reached = false
             try {
                 val conn = URL(API).openConnection() as HttpURLConnection
                 conn.connectTimeout = 6000
@@ -98,10 +100,13 @@ object UpdateCheck {
                     prefs.updateName = ""
                     prefs.updateUrl = ""
                 }
+                // Only a look that arrived starts the twelve hours.
+                prefs.updateCheckedAt = System.currentTimeMillis()
+                reached = true
             } catch (_: Exception) {
-                // A failed look says nothing and breaks nothing.
+                // A failed look breaks nothing.
             }
-            if (done != null) main.post { done() }
+            main.post { done(reached) }
         }.start()
     }
 

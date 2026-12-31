@@ -1,6 +1,8 @@
 package com.oscarvelz.lemma
 
+import android.app.PendingIntent
 import android.content.Intent
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
@@ -33,10 +35,25 @@ class LemmaTileService : TileService() {
         if (EngineState.engineOn(this) && !Prefs(this).enginePaused) {
             CompanionService.showAssistant(this)
         } else {
-            val i = Intent(this, SurvivalActivity::class.java)
+            // Paused is the owner's own switch and it lives on Home; only
+            // a dead engine needs the repair screen.
+            val i = Intent(
+                this,
+                if (Prefs(this).enginePaused) MainActivity::class.java else SurvivalActivity::class.java
+            )
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(i)
+            if (Build.VERSION.SDK_INT >= 34) {
+                // Android 14 refuses the plain Intent with an exception,
+                // which closed Lemma on the very tap meant to repair it.
+                startActivityAndCollapse(
+                    PendingIntent.getActivity(
+                        this, 5, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                )
+            } else {
+                @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
+                startActivityAndCollapse(i)
+            }
         }
     }
 }

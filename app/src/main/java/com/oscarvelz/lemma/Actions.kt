@@ -108,9 +108,16 @@ object Actions {
         steps.joinToString("\n") { if (it.param.isEmpty()) it.code else "${it.code}:${it.param}" }
 
     fun decode(stored: String): List<AStep> =
-        stored.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.map { line ->
+        stored.split('\n').filter { it.isNotBlank() }.map { line ->
             val i = line.indexOf(':')
-            if (i < 0) AStep(line) else AStep(line.substring(0, i), line.substring(i + 1))
+            if (i < 0) AStep(line.trim())
+            else {
+                // The text to insert keeps its own spaces: trimming the
+                // line glued "hola " to whatever came after it.
+                val code = line.substring(0, i).trim()
+                val param = line.substring(i + 1).removeSuffix("\r")
+                AStep(code, if (code == "insert") param else param.trim())
+            }
         }
 
     /** Side effects a step may need; the service provides the real ones. */

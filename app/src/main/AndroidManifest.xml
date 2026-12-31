@@ -7,6 +7,10 @@
          the person asks. Nothing the user writes ever leaves the
          phone; the engine never touches the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The same purpose, its last step: without this Android closes the
+         installer the instant the update card opens it. The person still
+         confirms every install in the system's own screen. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- No SYSTEM_ALERT_WINDOW either: every floating surface is an
          accessibility overlay. It was declared until 1.6 and never used. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -53,9 +57,20 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".PhraseEditActivity" android:exported="true" />
-        <activity android:name=".ActionEditActivity" android:exported="false" />
-        <activity android:name=".ImageEditActivity" android:exported="false" />
+        <!-- The editors take a rotation or a fold in place: rebuilding
+             them threw away everything typed and not yet saved. -->
+        <activity
+            android:name=".PhraseEditActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="true" />
+        <activity
+            android:name=".ActionEditActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false" />
+        <activity
+            android:name=".ImageEditActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false" />
 
         <!-- Serves the stored images to the clipboard, so an image shortcut
              can be pasted into another app's field. -->

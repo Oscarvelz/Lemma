@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -87,6 +88,25 @@ class ExpansionService : AccessibilityService() {
         val pkg: String, val text: String, val sel: Int, val selEnd: Int, val at: Long
     )
     private var assistantTarget: TargetSnapshot? = null
+
+    // The assistant was opened over Lemma's own screen, where there is
+    // no field to write in: a picked text is copied instead.
+    private var assistantInLemma: Boolean = false
+
+    // The app in front, read from window changes, and the app the
+    // standing panel was opened over (1.9.41).
+    private var frontPkg: String = ""
+    private var panelHome: String = ""
+
+    /** Every panel stands through here, so every panel knows its home. */
+    private fun standPanel(view: View) {
+        panelView = view
+        panelHome = when {
+            EngineState.uiForeground -> packageName
+            frontPkg.isNotEmpty() -> frontPkg
+            else -> curPkg
+        }
+    }
 
     private val assistantReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
@@ -234,7 +254,13 @@ class ExpansionService : AccessibilityService() {
                 EngineState.uiForeground
             ) {
                 pvMark = "ventana propia de Lemma"
-                hidePreview(); hidePanel()
+                hidePreview()
+                // A panel opened from Lemma's own screen lives here
+                // (1.9.41): its birth, and the screen regaining focus
+                // when the doors box closes, both report a window of
+                // Lemma's, and believing them closed the assistant in
+                // the same instant it opened.
+                if (panelHome != packageName) hidePanel()
             }
             return
         }
@@ -260,7 +286,15 @@ class ExpansionService : AccessibilityService() {
             !isFurniturePkg(pkg)
         ) {
             pvMark = "cambió la ventana: $pkg"
-            hidePanel(); hidePreview()
+            hidePreview()
+        }
+        // A panel belongs to the app it was opened over, which is not
+        // always the app last typed in (1.9.41): opened from the tile
+        // over an app with no field in use, the assistant closed when
+        // the shade folded and that very app took its focus back.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !isFurniturePkg(pkg)) {
+            frontPkg = pkg
+            if (pkg != panelHome && (panelHome == packageName || pkg != curPkg)) hidePanel()
         }
         // The probe stands in front of every gate (1.9.7): a text event
         // is recorded as received before anything can discard it, and
@@ -666,7 +700,10 @@ class ExpansionService : AccessibilityService() {
         var insertion = withVars
         var cursorOffset = if (cursorInBody >= 0) cursorInBody else insertion.length
         if (trigger != null && trigger in PUNCT) {
-            insertion += trigger; cursorOffset += 1
+            insertion += trigger
+            // {cursor} already names its place inside the phrase; the
+            // punctuation lands after it and does not move it.
+            if (cursorInBody < 0) cursorOffset += 1
         }
         if (trigger == ' ' && eff(p.oAppendSpace, prefs.appendSpace)) {
             insertion += " "
@@ -1075,6 +1112,7 @@ class ExpansionService : AccessibilityService() {
      * failure were booked against whatever app the last event touched.
      */
     private fun resolveTargetNode(): Pair<AccessibilityNodeInfo, TargetSnapshot?>? {
+        if (assistantInLemma) return null
         var node = focusedEditNode(assistantTarget?.pkg ?: curPkg) ?: return null
         val target = assistantTarget
         if (target != null && System.currentTimeMillis() - target.at < 120_000) {
@@ -1093,6 +1131,20 @@ class ExpansionService : AccessibilityService() {
     /** Insert arbitrary text into the field the assistant was opened for. */
     private fun insertIntoField(text: String, phraseId: Long? = null) {
         val resolved = resolveTargetNode()
+        if (resolved == null && assistantTarget == null) {
+            // Opened with no field to serve (Lemma's own screen, or an
+            // app where nothing was being typed): the pick is copied,
+            // not lost behind an error (1.9.41).
+            val (body, _) = Variables.apply(text, this)
+            val copied = try {
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("lemma", body))
+                true
+            } catch (_: Exception) { false }
+            if (copied) showPanelMessage("Copiado", "Aquí no hay un campo donde escribirlo. Pégalo donde lo necesites.")
+            else showPanelMessage("El texto no se copió", "Toca un campo y abre el asistente de nuevo.")
+            return
+        }
         if (resolved == null) {
             assistantTarget?.let { prefs.noteFailure(it.pkg) }
             showPanelMessage("El texto no se insertó", "No se pudo llegar a ese campo. Toca el campo y abre el asistente de nuevo.")
@@ -1136,7 +1188,18 @@ class ExpansionService : AccessibilityService() {
         // second design system in raw pixels (radius 36, padding 28/20,
         // widths 760/820), tuned on one phone and wrong on every other.
         if (::prefs.isInitialized) Ui.applyTheme(Themes.byId(prefs.themeId))
-        val lay = LinearLayout(this)
+        val lay = object : LinearLayout(this) {
+            // The assistant and the record editor hold the focus, so
+            // the back key arrives here and nowhere else; unanswered,
+            // it left the phone's back dead until Close was tapped.
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK && panelView === this) {
+                    if (event.action == KeyEvent.ACTION_UP) hidePanel()
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }
         lay.orientation = LinearLayout.VERTICAL
         val bg = GradientDrawable()
         bg.setColor(Ui.CARD)
@@ -1299,11 +1362,19 @@ class ExpansionService : AccessibilityService() {
     private var pvWord: String = ""
     private var pvStart: Int = -1
 
-    private fun pvSpanHolds(text: String, pkg: String): Boolean {
-        if (pvWord.isEmpty() || pvStart < 0 || pvPkg != pkg) return false
-        if (text.length < pvStart + pvWord.length) return false
-        if (!text.regionMatches(pvStart, pvWord, 0, pvWord.length)) return false
-        val after = pvStart + pvWord.length
+    // The span a family list was opened from (1.9.41). Opening the list
+    // takes the card down and clears the card's own span with it, so a
+    // pick fell on whatever word the cursor was at and replaced that.
+    private var listSpan: Triple<String, String, Int>? = null
+
+    private fun pvSpanHolds(text: String, pkg: String): Boolean =
+        spanHolds(text, pkg, pvPkg, pvWord, pvStart)
+
+    private fun spanHolds(text: String, pkg: String, sPkg: String?, word: String, start: Int): Boolean {
+        if (word.isEmpty() || start < 0 || sPkg != pkg) return false
+        if (text.length < start + word.length) return false
+        if (!text.regionMatches(start, word, 0, word.length)) return false
+        val after = start + word.length
         if (after < text.length && (text[after].isLetterOrDigit() || text[after] == '_')) return false
         return true
     }
@@ -1363,6 +1434,7 @@ class ExpansionService : AccessibilityService() {
             if (p.kind != 1) {
                 val family = suggestions(tWord, prefs.suggestionMax).filter { it.id != p.id }
                 if (family.isNotEmpty()) {
+                    listSpan = if (atSpan) Triple(pkg, pvWord, pvStart) else null
                     showSuggestionList(listOf(p) + family, tWord)
                     return@OnClickListener
                 }
@@ -1493,8 +1565,9 @@ class ExpansionService : AccessibilityService() {
         val noun = if (matches.size == 1) "atajo" else "atajos"
         val tv = row("${matches.size} $noun para «$word»", 15f, bold = true)
         tv.setTextColor(Ui.GOLD)
-        tv.setOnClickListener { showSuggestionList(matches, word) }
-        lay.setOnClickListener { showSuggestionList(matches, word) }
+        val open = View.OnClickListener { listSpan = null; showSuggestionList(matches, word) }
+        tv.setOnClickListener(open)
+        lay.setOnClickListener(open)
         lay.addView(tv)
         if (!addOverlay(lay, freeParams())) return
         previewView = lay
@@ -1571,7 +1644,7 @@ class ExpansionService : AccessibilityService() {
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
         if (!addOverlay(lay, freeParams())) return
-        panelView = lay
+        standPanel(lay)
         schedulePanelHide()
     }
 
@@ -1588,7 +1661,7 @@ class ExpansionService : AccessibilityService() {
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
         if (!addOverlay(lay, freeParams())) return
-        panelView = lay
+        standPanel(lay)
         schedulePanelHide()
     }
 
@@ -1660,10 +1733,13 @@ class ExpansionService : AccessibilityService() {
         val text = node.text?.toString() ?: return
         val sel = node.textSelectionStart.coerceIn(0, text.length)
         val (word, start) = wordBefore(text, sel)
-        val useSpan = word.isEmpty() && pvSpanHolds(text, pkg)
-        val w2 = if (useSpan) pvWord else word
-        val s2 = if (useSpan) pvStart else start
-        val e2 = if (useSpan) pvStart + pvWord.length else sel
+        // A list opened from the card's span lands there or nowhere:
+        // the word at the cursor is another word, and not to be touched.
+        val span = listSpan
+        if (span != null && !spanHolds(text, pkg, span.first, span.second, span.third)) return
+        val w2 = span?.second ?: word
+        val s2 = span?.third ?: start
+        val e2 = if (span != null) span.third + span.second.length else sel
         if (w2.isNotEmpty()) {
             if (p.kind == 1) showChooser(p, node, s2, e2, pkg)
             else if (p.kind == 2) runAction(node, p, s2, e2, s2 + w2.length, pkg)
@@ -1720,7 +1796,7 @@ class ExpansionService : AccessibilityService() {
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
         if (!addOverlay(lay, freeParams())) return
-        panelView = lay
+        standPanel(lay)
         schedulePanelHide()
     }
 
@@ -1761,7 +1837,7 @@ class ExpansionService : AccessibilityService() {
         buttons.addView(del)
         lay.addView(buttons)
         if (!addOverlay(lay, freeParams())) return
-        panelView = lay
+        standPanel(lay)
         schedulePanelHide()
     }
 
@@ -1889,7 +1965,7 @@ class ExpansionService : AccessibilityService() {
         buttons.addView(save)
         lay.addView(buttons)
         if (!addOverlay(lay, assistantParams())) return
-        panelView = lay
+        standPanel(lay)
         schedulePanelHide()
         val watcher = object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { schedulePanelHide() }
@@ -1917,11 +1993,19 @@ class ExpansionService : AccessibilityService() {
         // A typed trigger is consumed and re-appended to the chosen item
         // below; without this the field would keep its own copy as well.
         val capturedEnd = if (trigger != null) end + 1 else end
+        // What stands in that range now is what must still stand there at
+        // the pick. Until 1.9.41 the test looked for the list's own
+        // shortcut, so a list picked from the suggestions, where the word
+        // typed is only near it, never inserted anything.
+        val fieldNow = node.text?.toString() ?: curText
+        val captured = if (capturedStart in 0..capturedEnd && capturedEnd <= fieldNow.length)
+            fieldNow.substring(capturedStart, capturedEnd) else ""
+        val typedWord = if (trigger != null) captured.dropLast(1) else captured
         val shownItems = items.map { it.replace('\n', ' ') }
         showPanel(p.shortcut, shownItems, onLongPick = { openEditor(p) }) { i ->
             val n = focusedEditNode(curPkg) ?: return@showPanel
             var body = items[i]
-            if (eff(p.oSmartCase, prefs.smartCase)) body = Variables.smartCase(p.shortcut, body)
+            if (eff(p.oSmartCase, prefs.smartCase)) body = Variables.smartCase(typedWord, body)
             val (withVars, cursorInBody) = Variables.apply(body, this)
             var insertion = withVars
             var cursorOffset = if (cursorInBody >= 0) cursorInBody else insertion.length
@@ -1946,11 +2030,11 @@ class ExpansionService : AccessibilityService() {
             // The captured range must still hold the shortcut that opened
             // this chooser; if the field moved on while the panel was up,
             // the pick belongs to a state that no longer exists.
-            if (!before.substring(s, e).contains(p.shortcut, ignoreCase = true)) return@showPanel
+            if (captured.isEmpty() || before.substring(s, e) != captured) return@showPanel
             val newText = before.substring(0, s) + insertion + before.substring(e)
             val newSel = s + cursorOffset
             lastUndo = if (eff(p.oUndo, prefs.undoOnBackspace))
-                UndoState(pkg, before, newText, s + p.shortcut.length + if (trigger != null) 1 else 0, System.currentTimeMillis(), afterSel = newSel)
+                UndoState(pkg, before, newText, e, System.currentTimeMillis(), afterSel = newSel)
             else null
             val ok = tryReplace(n, pkg, newText, newSel, s, e, insertion)
             if (ok) { noteSuccess(pkg, p.id); noteUndoArmed() } else prefs.noteFailure(pkg)
@@ -1961,14 +2045,17 @@ class ExpansionService : AccessibilityService() {
     fun showAssistant() {
         hidePanel(); hidePreview()
         // Remember the field this assistant is for, before the panel exists.
-        val targetNode = focusedEditNode(curPkg)
+        assistantInLemma = EngineState.uiForeground
+        val targetNode = if (assistantInLemma) null else focusedEditNode(curPkg)
         assistantTarget = if (targetNode != null) {
             val t = targetNode.text?.toString() ?: curText
             var s = targetNode.textSelectionStart
             var e = targetNode.textSelectionEnd
             if (s < 0) { s = t.length; e = t.length }
             if (e < s) e = s
-            TargetSnapshot(curPkg, t, s, e, System.currentTimeMillis())
+            // The field's own package, not the last one typed in.
+            val owner = targetNode.packageName?.toString() ?: curPkg
+            TargetSnapshot(owner, t, s, e, System.currentTimeMillis())
         } else null
         // The clipboard is saved only when the user asks (the row below).
         // Until 1.6 every opening silently archived whatever was on the
@@ -2140,7 +2227,9 @@ class ExpansionService : AccessibilityService() {
         val target = assistantTarget
         if (target != null) {
             val (partial, _) = wordBefore(target.text, target.sel)
-            if (partial.isNotEmpty() && findShortcut(partial) == null) {
+            // Only when it finds something: an ordinary word before the
+            // cursor opened the assistant on "nothing matches".
+            if (partial.isNotEmpty() && findShortcut(partial) == null && db.search(partial).isNotEmpty()) {
                 search.setText(partial)
                 search.setSelection(partial.length)
             }
@@ -2151,8 +2240,18 @@ class ExpansionService : AccessibilityService() {
         close.gravity = android.view.Gravity.CENTER
         close.setOnClickListener { hidePanel() }
         lay.addView(close)
+        // Android only lets the focused window read the clipboard, and
+        // the rows above were built before this one had the focus, so
+        // the clipboard row was missing. Filled once more on arrival.
+        var focusSeen = false
+        lay.viewTreeObserver.addOnWindowFocusChangeListener { has ->
+            if (has && !focusSeen) {
+                focusSeen = true
+                if (search.text.isNullOrBlank()) { ensureBook(); fill(bookAll) }
+            }
+        }
         if (!addOverlay(lay, assistantParams())) return
-        panelView = lay
+        standPanel(lay)
     }
 
     // The cause the next hide of a standing preview will confess
